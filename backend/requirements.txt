@@ -1,0 +1,6 @@
+fastapi
+uvicorn[standard]
+pytest
+httpx
+psutil
+python-multipart

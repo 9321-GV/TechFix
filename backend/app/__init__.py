@@ -1,0 +1,1 @@
+"""TechFix backend application package."""

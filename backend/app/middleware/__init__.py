@@ -1,0 +1,1 @@
+"""TechFix application middleware."""
