@@ -1,0 +1,308 @@
+/* ==========================================================================
+   TechFix — Responsive Media Queries
+   ========================================================================== */
+
+/* Large Tablets & Small Laptops */
+@media (max-width: 1024px) {
+  .hero-container {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+
+  .hero-content {
+    align-items: center;
+    text-align: center;
+  }
+
+  .hero-brand {
+    align-items: center;
+  }
+
+  .hero-cta-group {
+    justify-content: center;
+  }
+
+  .hero-trust-strip {
+    justify-content: center;
+  }
+
+  .hero-title {
+    font-size: 2.6rem;
+    max-width: 720px;
+  }
+
+  .hero-description {
+    max-width: 600px;
+  }
+
+  .hero-preview-column {
+    width: 100%;
+    max-width: 520px;
+    margin: 0 auto;
+  }
+  
+  .showcase-body {
+    grid-template-columns: 1fr;
+    gap: var(--space-lg);
+  }
+  
+  .trust-container {
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-lg);
+  }
+  
+  .features-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  
+  .steps-timeline {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .chat-sidebar {
+    width: 260px;
+  }
+
+  .telemetry-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .device-spec-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Tablets & Mobile */
+@media (max-width: 768px) {
+  .nav-links {
+    display: none;
+  }
+
+  .hero-section {
+    padding: 36px var(--space-md) 48px;
+  }
+
+  .hero-container {
+    gap: 32px;
+  }
+
+  .hero-brand {
+    margin-bottom: 16px;
+    gap: 8px;
+  }
+
+  .hero-brand-logo-wrapper {
+    width: 76px;
+    height: 76px;
+  }
+
+  .hero-brand-logo {
+    width: 76px;
+    height: 76px;
+  }
+
+  .hero-brand-wordmark {
+    font-size: 1.75rem;
+  }
+
+  .hero-pill {
+    margin-bottom: 18px;
+    font-size: 0.72rem;
+    padding: 5px 12px;
+  }
+
+  .hero-title {
+    font-size: 2.1rem;
+    letter-spacing: -0.9px;
+    margin-bottom: 14px;
+  }
+
+  .hero-description {
+    font-size: 0.98rem;
+    margin-bottom: 22px;
+  }
+
+  .hero-cta-group {
+    flex-direction: column;
+    width: 100%;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .hero-cta-group .btn {
+    width: 100%;
+  }
+
+  .hero-trust-strip {
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
+    font-size: 0.76rem;
+  }
+
+  .trust-strip-separator {
+    display: none;
+  }
+
+  .diagnostic-window {
+    max-width: 100%;
+  }
+
+  .diag-win-header {
+    padding: 10px 12px;
+  }
+
+  .diag-win-body {
+    padding: 14px 12px;
+    gap: 12px;
+  }
+
+  .diag-solution-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .solution-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .features-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .steps-timeline {
+    grid-template-columns: 1fr;
+  }
+
+  .trust-container {
+    grid-template-columns: 1fr;
+  }
+
+  .cta-box {
+    padding: 40px 20px;
+  }
+
+  .cta-box h2 {
+    font-size: 1.8rem;
+  }
+
+  .footer-container {
+    flex-direction: column;
+    text-align: center;
+    gap: var(--space-md);
+  }
+
+  /* Chat Workspace Responsive */
+  .chat-layout {
+    position: relative;
+  }
+
+  .chat-sidebar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    transform: translateX(-100%);
+    box-shadow: var(--shadow-lg);
+    width: 280px;
+  }
+
+  .chat-sidebar.mobile-open {
+    transform: translateX(0);
+  }
+
+  .mobile-toggle-btn {
+    display: flex;
+  }
+
+  .chat-messages {
+    padding: 16px 12px;
+  }
+
+  .message-bubble {
+    max-width: 90%;
+    padding: 12px 14px;
+    font-size: 0.9rem;
+  }
+
+  .telemetry-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .device-spec-grid,
+  .component-check-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .scan-prompt-card {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .scan-prompt-card .btn {
+    width: 100%;
+  }
+
+  .fix-header {
+    flex-direction: column;
+  }
+
+  .fix-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .fix-actions .btn {
+    width: 100%;
+  }
+
+  .chat-input-bar {
+    padding: 10px 12px 16px;
+  }
+}
+
+/* Extra Small Phones */
+@media (max-width: 480px) {
+  .hero-brand {
+    margin-bottom: 20px;
+    gap: 10px;
+  }
+
+  .hero-brand-logo-wrapper {
+    width: 140px;
+    height: 140px;
+  }
+
+  .hero-brand-logo {
+    width: 140px;
+    height: 140px;
+  }
+
+  .hero-brand-wordmark {
+    font-size: 1.75rem;
+  }
+
+  .hero-pill {
+    margin-bottom: 24px;
+    white-space: normal;
+    padding: 6px 14px;
+    font-size: 0.82rem;
+    text-align: center;
+  }
+
+  .hero-title {
+    font-size: 1.8rem;
+  }
+
+  .hero-cta-group {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .hero-cta-group .btn {
+    width: 100%;
+  }
+}

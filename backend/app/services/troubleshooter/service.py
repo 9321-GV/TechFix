@@ -25,6 +25,7 @@ from app.services.media.models import ImageAnalysisResult
 from app.services.media.service import ImageAnalysisService, get_image_analysis_service
 from app.services.device.models import DeviceCollectionResult
 from app.services.device.service import DeviceIdentityService, get_device_identity_service
+from app.services.troubleshooter.component_scanner import ComponentScanResult, scan_problem_components
 
 _logger = logging.getLogger("techfix.troubleshoot")
 
@@ -120,6 +121,68 @@ class TroubleshootingService:
         if result.device_profile is not None:
             session = self._manager.update_device_profile(session_id, result.device_profile, owner_id=owner_id)
         return session, result
+
+    def scan_device_and_components(
+        self,
+        session_id: str,
+        owner_id: str | None = None,
+    ) -> tuple[TroubleshootingSession, DeviceCollectionResult, ComponentScanResult, TroubleshootingDecision | None]:
+        """Perform a problem-focused device and component health scan."""
+        session, device_result = self.collect_device_for_session(session_id, owner_id=owner_id)
+
+        # Build problem context from original problem and recent observations
+        problem_parts = [session.original_problem]
+        if session.observations:
+            problem_parts.extend(o.content for o in session.observations[-3:])
+        problem_context = " ".join(problem_parts).strip()
+
+        # Run problem-focused component health analysis
+        scan_result = scan_problem_components(
+            problem_text=problem_context,
+            executor=self._diagnostic_executor,
+            device_profile=session.device_profile,
+        )
+
+        # Record diagnostic evidence in session
+        for diag_res in scan_result.diagnostic_results:
+            session = self._manager.add_diagnostic_result(session_id, diag_res, owner_id=owner_id)
+
+        # Record scan summary observation
+        scan_obs = Observation(
+            content=f"Device scan completed ({scan_result.problem_category}): {scan_result.summary}",
+            source="system",
+        )
+        session = self._manager.add_observation(session_id, scan_obs, owner_id=owner_id)
+
+        # Ask agent for next adaptive step based on collected evidence
+        decision = None
+        try:
+            decision = self._agent.next_step(session)
+            session = self._apply_decision(session_id, decision, owner_id=owner_id)
+        except Exception as err:
+            _logger.warning("Could not compute next adaptive step after device scan: %s", err)
+
+        # Connect confirmed diagnostic issue to proposed fix if agent didn't propose one
+        if (
+            (decision is None or decision.proposed_fix is None)
+            and session.proposed_fix is None
+            and scan_result.matching_fix_id
+            and self._fix_registry.has_fix(scan_result.matching_fix_id)
+        ):
+            meta = self._fix_registry.get_fix(scan_result.matching_fix_id).metadata
+            auto_proposed = ProposedFix(
+                fix_id=meta.fix_id,
+                name=meta.name,
+                description=meta.description,
+                risk_level=meta.risk_level,
+                requires_confirmation=meta.requires_confirmation,
+            )
+            session = self._manager.update_session(
+                session_id, owner_id=owner_id, proposed_fix=auto_proposed
+            )
+
+        return session, device_result, scan_result, decision
+
 
     def analyze_image_for_session(
         self,

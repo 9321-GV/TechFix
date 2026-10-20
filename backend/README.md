@@ -140,6 +140,13 @@ Respond to the current step:
 ```powershell
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/troubleshoot/<session_id>/respond `
   -ContentType "application/json" -Body '{"response":"It says connected but no internet"}'
+
+  for frontend
+  go to frontend directory
+  runn this cmd
+   python -m http.server 3000
+  then search for http://localhost:3000/ in browser
+
 ```
 
 Test retrieval, including indexing and persistence, with:
@@ -710,11 +717,11 @@ it and can be registered as a provider.
 
 **Error hierarchy:**
 
-| Exception | Meaning | HTTP response |
-|---|---|---|
-| `MissingCredentialsError` | No credentials in request | 401 |
-| `InvalidCredentialsError` | Credentials present but unacceptable | 401 |
-| `AuthenticationError` | Base — catch-all for any auth failure | 401 |
+| Exception                 | Meaning                               | HTTP response |
+| ------------------------- | ------------------------------------- | ------------- |
+| `MissingCredentialsError` | No credentials in request             | 401           |
+| `InvalidCredentialsError` | Credentials present but unacceptable  | 401           |
+| `AuthenticationError`     | Base — catch-all for any auth failure | 401           |
 
 ### Configuration
 
@@ -725,10 +732,10 @@ AUTH_ENABLED=true
 AUTH_PROVIDER=development
 ```
 
-| Variable | Default | Description |
-|---|---|---|
-| `AUTH_ENABLED` | `false` | Enable authentication enforcement |
-| `AUTH_PROVIDER` | `development` | Active provider name |
+| Variable        | Default       | Description                       |
+| --------------- | ------------- | --------------------------------- |
+| `AUTH_ENABLED`  | `false`       | Enable authentication enforcement |
+| `AUTH_PROVIDER` | `development` | Active provider name              |
 
 When `AUTH_ENABLED=false` (the default) all endpoints behave exactly as in
 Phase 15 — no header is required and `owner_id` is `None` on all sessions.
@@ -747,12 +754,12 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/troubleshoot/start
 
 **Behavior:**
 
-| Condition | Result |
-|---|---|
-| `X-User-ID: alice` | `AuthenticatedPrincipal(user_id="alice")` |
-| Header absent | `MissingCredentialsError` → HTTP 401 |
-| Header blank / whitespace-only | `InvalidCredentialsError` → HTTP 401 |
-| Surrounding whitespace | Trimmed; `"  alice  "` → `user_id="alice"` |
+| Condition                      | Result                                     |
+| ------------------------------ | ------------------------------------------ |
+| `X-User-ID: alice`             | `AuthenticatedPrincipal(user_id="alice")`  |
+| Header absent                  | `MissingCredentialsError` → HTTP 401       |
+| Header blank / whitespace-only | `InvalidCredentialsError` → HTTP 401       |
+| Surrounding whitespace         | Trimmed; `"  alice  "` → `user_id="alice"` |
 
 The provider **never** reads `owner_id` from the request body. It **never**
 executes commands, calls the LLM, or reads session state.
@@ -779,13 +786,13 @@ the sole owner — clients cannot spoof it.
 
 ### 401 vs 404 semantics
 
-| Situation | Response |
-|---|---|
-| No credentials | **401** — client must authenticate |
-| Blank credentials | **401** — client must authenticate |
-| Wrong provider configured | **500** — operator configuration error |
-| Session exists, different owner | **404** — existence not disclosed |
-| Session does not exist | **404** — same as above |
+| Situation                       | Response                               |
+| ------------------------------- | -------------------------------------- |
+| No credentials                  | **401** — client must authenticate     |
+| Blank credentials               | **401** — client must authenticate     |
+| Wrong provider configured       | **500** — operator configuration error |
+| Session exists, different owner | **404** — existence not disclosed      |
+| Session does not exist          | **404** — same as above                |
 
 Returning 404 (not 403) for cross-user access prevents resource enumeration:
 callers cannot determine whether a session exists but belongs to another owner.
@@ -795,10 +802,10 @@ callers cannot determine whether a session exists but belongs to another owner.
 Sessions created before Phase 16 (or while `AUTH_ENABLED=false`) have
 `owner_id=None`.
 
-| Auth state | Behavior |
-|---|---|
-| `AUTH_ENABLED=false` | All sessions accessible, `owner_id` stays `None` |
-| `AUTH_ENABLED=true` | Authenticated users **cannot** access `owner_id=None` sessions (404) |
+| Auth state           | Behavior                                                             |
+| -------------------- | -------------------------------------------------------------------- |
+| `AUTH_ENABLED=false` | All sessions accessible, `owner_id` stays `None`                     |
+| `AUTH_ENABLED=true`  | Authenticated users **cannot** access `owner_id=None` sessions (404) |
 
 Legacy sessions are not silently reassigned to any authenticated user. They
 remain accessible only in unauthenticated mode (development / legacy tools).
@@ -922,27 +929,27 @@ applies only to troubleshooting session endpoints
 ## Unified authentication across all API surfaces (Phase 17)
 
 Phase 17 extends the Phase 16 authentication mechanism to cover every
-remaining API surface.  All three route groups — troubleshooting, chat, and
+remaining API surface. All three route groups — troubleshooting, chat, and
 media — now share a single authentication dependency and a single
 configuration gate.
 
 ### Protected endpoints after Phase 17
 
-| Endpoint | Auth from phase |
-|---|---|
-| `POST /api/troubleshoot/start` | Phase 16 |
-| `GET  /api/troubleshoot/` | Phase 16 |
-| `GET  /api/troubleshoot/{id}` | Phase 16 |
-| `POST /api/troubleshoot/{id}/respond` | Phase 16 |
-| `POST /api/troubleshoot/{id}/cancel` | Phase 16 |
-| `POST /api/troubleshoot/{id}/diagnostic` | Phase 16 |
-| `POST /api/troubleshoot/{id}/fix/approve` | Phase 16 |
-| `POST /api/troubleshoot/{id}/image` | Phase 16 |
-| `POST /api/troubleshoot/{id}/device` | Phase 16 |
-| `POST /api/chat` | **Phase 17** |
-| `POST /api/media/image/analyze` | **Phase 17** |
-| `GET  /` | Public (no auth) |
-| `GET  /api/health` | Public (no auth) |
+| Endpoint                                  | Auth from phase  |
+| ----------------------------------------- | ---------------- |
+| `POST /api/troubleshoot/start`            | Phase 16         |
+| `GET  /api/troubleshoot/`                 | Phase 16         |
+| `GET  /api/troubleshoot/{id}`             | Phase 16         |
+| `POST /api/troubleshoot/{id}/respond`     | Phase 16         |
+| `POST /api/troubleshoot/{id}/cancel`      | Phase 16         |
+| `POST /api/troubleshoot/{id}/diagnostic`  | Phase 16         |
+| `POST /api/troubleshoot/{id}/fix/approve` | Phase 16         |
+| `POST /api/troubleshoot/{id}/image`       | Phase 16         |
+| `POST /api/troubleshoot/{id}/device`      | Phase 16         |
+| `POST /api/chat`                          | **Phase 17**     |
+| `POST /api/media/image/analyze`           | **Phase 17**     |
+| `GET  /`                                  | Public (no auth) |
+| `GET  /api/health`                        | Public (no auth) |
 
 Root and health endpoints remain intentionally public — load balancers and
 monitoring tools must reach them without credentials.
@@ -955,7 +962,7 @@ A single FastAPI dependency is shared by all protected routes:
 from app.services.auth.service import get_authenticated_principal
 ```
 
-There is no separate `ChatAuthProvider` or `MediaAuthProvider`.  All routes
+There is no separate `ChatAuthProvider` or `MediaAuthProvider`. All routes
 use the same `AUTH_ENABLED` flag, the same `AUTH_PROVIDER` registry, and the
 same `AuthenticatedPrincipal` model introduced in Phase 16.
 
@@ -983,12 +990,12 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/chat `
   -Body '{"message":"My Wi-Fi is not working"}'
 ```
 
-| Condition | Result |
-|---|---|
-| `AUTH_ENABLED=false` | Request succeeds without any header |
-| `AUTH_ENABLED=true`, header present and non-blank | 200 OK |
-| `AUTH_ENABLED=true`, header missing | 401 Unauthorized |
-| `AUTH_ENABLED=true`, header blank/whitespace | 401 Unauthorized |
+| Condition                                         | Result                              |
+| ------------------------------------------------- | ----------------------------------- |
+| `AUTH_ENABLED=false`                              | Request succeeds without any header |
+| `AUTH_ENABLED=true`, header present and non-blank | 200 OK                              |
+| `AUTH_ENABLED=true`, header missing               | 401 Unauthorized                    |
+| `AUTH_ENABLED=true`, header blank/whitespace      | 401 Unauthorized                    |
 
 ### Media authentication
 
@@ -1011,7 +1018,7 @@ missing or blank.
 ### Authentication happens before processing
 
 For both chat and media, the `get_authenticated_principal` dependency is
-resolved by FastAPI **before** the handler body executes.  An authentication
+resolved by FastAPI **before** the handler body executes. An authentication
 failure returns HTTP 401 without invoking:
 
 - `Retriever.retrieve()` or embedding generation
@@ -1024,19 +1031,19 @@ logic inside the handler) and is verified by dedicated tests.
 ### Chat and media have no ownership model
 
 Chat and image analysis are **stateless** request/response operations — they
-produce no persistent user-owned state.  Authentication here establishes
-caller identity for access control only.  `AuthenticatedPrincipal.user_id`
+produce no persistent user-owned state. Authentication here establishes
+caller identity for access control only. `AuthenticatedPrincipal.user_id`
 is not forwarded to the orchestrator or analyzer and is not stored anywhere.
 
-This is a deliberate design decision.  Adding an ownership model to stateless
+This is a deliberate design decision. Adding an ownership model to stateless
 endpoints would create unnecessary complexity without a concrete architectural
-benefit.  If future phases introduce chat history or media archives, ownership
+benefit. If future phases introduce chat history or media archives, ownership
 can be added at that point.
 
 ### OpenAPI improvement
 
 `POST /api/media/image/analyze` now declares `response_model=ImageAnalysisResult`,
-which was previously missing.  The response shape is now correctly reflected
+which was previously missing. The response shape is now correctly reflected
 in the OpenAPI documentation at `GET /docs`.
 
 ### Testing
@@ -1066,8 +1073,8 @@ Historical Phase 17 test count; run the complete suite for the current result.
 ### Known limitations
 
 Chat and media authentication uses the same `DevelopmentAuthProvider` as
-troubleshooting endpoints.  The `X-User-ID` header is not production-grade —
-see the Phase 16 Known limitations section.  A production-ready provider is
+troubleshooting endpoints. The `X-User-ID` header is not production-grade —
+see the Phase 16 Known limitations section. A production-ready provider is
 planned for Phase 18.
 
 Rate limiting and abuse protection (to prevent unauthenticated or
@@ -1105,10 +1112,10 @@ where `<hmac_hex>` is the lowercase hex-encoded HMAC-SHA256 of the **signing mes
 <METHOD>:<path>:<utc_minute>
 ```
 
-| Field | Description |
-|---|---|
-| `METHOD` | Uppercase HTTP method (e.g. `POST`) |
-| `path` | URL path without query string (e.g. `/api/chat`) |
+| Field        | Description                                                   |
+| ------------ | ------------------------------------------------------------- |
+| `METHOD`     | Uppercase HTTP method (e.g. `POST`)                           |
+| `path`       | URL path without query string (e.g. `/api/chat`)              |
 | `utc_minute` | Current UTC time truncated to the minute (`YYYY-MM-DDTHH:MM`) |
 
 The `utc_minute` field provides a **~2-minute validity window**: the server accepts signatures from the current UTC minute or the previous minute, tolerating small clock skew between client and server.
@@ -1137,13 +1144,13 @@ headers = {"Authorization": f"ApiKey mykey:{sig}"}
 
 #### Security properties
 
-| Property | Implementation |
-|---|---|
-| Constant-time comparison | `hmac.compare_digest` — prevents timing attacks |
-| Replay protection | Signature valid for ~2 minutes only |
-| No secret in responses | `AuthenticatedPrincipal` never stores secrets |
-| Generic error messages | All failures return `"Invalid credentials."` — no hint about which check failed |
-| Key-to-user mapping | Each `key_id` maps to a stable `user_id` used for ownership |
+| Property                 | Implementation                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------- |
+| Constant-time comparison | `hmac.compare_digest` — prevents timing attacks                                 |
+| Replay protection        | Signature valid for ~2 minutes only                                             |
+| No secret in responses   | `AuthenticatedPrincipal` never stores secrets                                   |
+| Generic error messages   | All failures return `"Invalid credentials."` — no hint about which check failed |
+| Key-to-user mapping      | Each `key_id` maps to a stable `user_id` used for ownership                     |
 
 #### Configuration
 
@@ -1153,10 +1160,10 @@ AUTH_PROVIDER=hmac
 AUTH_API_KEYS=keyA:secretA:alice,keyB:secretB:bob
 ```
 
-| Variable | Description |
-|---|---|
-| `AUTH_PROVIDER=hmac` | Select the HMAC provider |
-| `AUTH_API_KEYS` | Comma-separated `key_id:secret:user_id` triples |
+| Variable             | Description                                     |
+| -------------------- | ----------------------------------------------- |
+| `AUTH_PROVIDER=hmac` | Select the HMAC provider                        |
+| `AUTH_API_KEYS`      | Comma-separated `key_id:secret:user_id` triples |
 
 **Never commit real secrets.** Supply `AUTH_API_KEYS` via an environment variable, secret manager, or injected secret — never in version-controlled files.
 
@@ -1168,17 +1175,17 @@ Add new keys to `AUTH_API_KEYS` before removing old ones. Since keys are validat
 
 #### Error behavior
 
-| Condition | HTTP response |
-|---|---|
-| `Authorization` header missing | 401 |
-| Wrong scheme (e.g. `Bearer`) | 401 |
-| Malformed token (no `:` separator) | 401 |
-| Unknown `key_id` | 401 |
-| Invalid HMAC signature | 401 |
-| Signature for wrong method/path | 401 |
-| Signature older than ~2 minutes | 401 |
+| Condition                                       | HTTP response                      |
+| ----------------------------------------------- | ---------------------------------- |
+| `Authorization` header missing                  | 401                                |
+| Wrong scheme (e.g. `Bearer`)                    | 401                                |
+| Malformed token (no `:` separator)              | 401                                |
+| Unknown `key_id`                                | 401                                |
+| Invalid HMAC signature                          | 401                                |
+| Signature for wrong method/path                 | 401                                |
+| Signature older than ~2 minutes                 | 401                                |
 | `AUTH_PROVIDER=hmac` with empty `AUTH_API_KEYS` | 401 (at request time, not startup) |
-| Unknown `AUTH_PROVIDER` name | 500 (operator config error) |
+| Unknown `AUTH_PROVIDER` name                    | 500 (operator config error)        |
 
 All 401 responses return a safe, generic `"Authentication required."` body — no internal details are exposed.
 
@@ -1214,9 +1221,9 @@ RateLimiter (protocol)
 
 #### Identity strategy
 
-| Auth state | Rate-limit key |
-|---|---|
-| `AUTH_ENABLED=true` | `user:<principal.user_id>` |
+| Auth state           | Rate-limit key                       |
+| -------------------- | ------------------------------------ |
+| `AUTH_ENABLED=true`  | `user:<principal.user_id>`           |
 | `AUTH_ENABLED=false` | `ip:<remote_host>` or `ip:anonymous` |
 
 Client-supplied values are never used as rate-limit keys.
@@ -1230,12 +1237,12 @@ MEDIA_RATE_LIMIT=30
 RATE_LIMIT_WINDOW_SECONDS=60
 ```
 
-| Variable | Default | Description |
-|---|---|---|
-| `RATE_LIMIT_ENABLED` | `false` | Enable rate limiting on chat and media endpoints |
-| `CHAT_RATE_LIMIT` | `60` | Max chat requests per principal per window |
-| `MEDIA_RATE_LIMIT` | `30` | Max image analysis requests per principal per window |
-| `RATE_LIMIT_WINDOW_SECONDS` | `60` | Window duration in seconds |
+| Variable                    | Default | Description                                          |
+| --------------------------- | ------- | ---------------------------------------------------- |
+| `RATE_LIMIT_ENABLED`        | `false` | Enable rate limiting on chat and media endpoints     |
+| `CHAT_RATE_LIMIT`           | `60`    | Max chat requests per principal per window           |
+| `MEDIA_RATE_LIMIT`          | `30`    | Max image analysis requests per principal per window |
+| `RATE_LIMIT_WINDOW_SECONDS` | `60`    | Window duration in seconds                           |
 
 Set `CHAT_RATE_LIMIT=0` or `MEDIA_RATE_LIMIT=0` to disable limiting for that endpoint independently.
 
@@ -1290,14 +1297,14 @@ pytest tests/test_phase18_production_hardening.py -v
 
 The suite contains **74 deterministic tests** across six sections:
 
-| Section | Tests | Coverage |
-|---|---|---|
-| A. HmacApiKeyProvider unit | 22 | Valid/invalid credentials, tampered HMAC, clock skew, constant-time comparison, secret non-disclosure |
-| B. Configuration | 11 | Defaults, env overrides, provider selection, invalid provider → 500 |
-| C. API integration (HMAC) | 13 | 200 on valid, 401 on missing/invalid, wrong path rejection, no LLM/analyzer call on 401 |
-| D. InMemoryRateLimiter unit | 12 | Below limit, at limit, exceed limit, independent keys/endpoints, reset, thread safety |
-| E. Rate limiting API | 13 | 200 below limit, 429 on exceed, Retry-After header, no LLM/analyzer call on 429, independent limits |
-| F. Security invariants | 7 | Provider/limiter/principal have no execution methods, 401/429 never expose secrets |
+| Section                     | Tests | Coverage                                                                                              |
+| --------------------------- | ----- | ----------------------------------------------------------------------------------------------------- |
+| A. HmacApiKeyProvider unit  | 22    | Valid/invalid credentials, tampered HMAC, clock skew, constant-time comparison, secret non-disclosure |
+| B. Configuration            | 11    | Defaults, env overrides, provider selection, invalid provider → 500                                   |
+| C. API integration (HMAC)   | 13    | 200 on valid, 401 on missing/invalid, wrong path rejection, no LLM/analyzer call on 401               |
+| D. InMemoryRateLimiter unit | 12    | Below limit, at limit, exceed limit, independent keys/endpoints, reset, thread safety                 |
+| E. Rate limiting API        | 13    | 200 below limit, 429 on exceed, Retry-After header, no LLM/analyzer call on 429, independent limits   |
+| F. Security invariants      | 7     | Provider/limiter/principal have no execution methods, 401/429 never expose secrets                    |
 
 Run the complete suite to verify 0 regressions:
 
@@ -1336,13 +1343,13 @@ Every HTTP request (including 4xx and 5xx) produces one log record through the `
 
 ```json
 {
-  "event":       "http_request",
-  "request_id":  "req_3f9a1b2c4d5e6f7a",
-  "method":      "POST",
-  "path":        "/api/chat",
+  "event": "http_request",
+  "request_id": "req_3f9a1b2c4d5e6f7a",
+  "method": "POST",
+  "path": "/api/chat",
   "status_code": 200,
   "duration_ms": 142,
-  "user_id":     "alice"
+  "user_id": "alice"
 }
 ```
 
@@ -1363,18 +1370,18 @@ Every HTTP request (including 4xx and 5xx) produces one log record through the `
 
 `validate_settings()` runs during the FastAPI lifespan (before any request is served) and checks:
 
-| Check | Condition |
-|---|---|
-| Auth provider name | `AUTH_PROVIDER` must be `development` or `hmac` |
-| HMAC keys present | `AUTH_ENABLED=true` + `AUTH_PROVIDER=hmac` requires `AUTH_API_KEYS` |
-| Rate limits | `CHAT_RATE_LIMIT`, `MEDIA_RATE_LIMIT`, `TROUBLESHOOT_RATE_LIMIT` ≥ 0 |
-| Rate window | `RATE_LIMIT_WINDOW_SECONDS` > 0 |
-| Image size | `MAX_IMAGE_UPLOAD_SIZE` > 0 |
-| Image types | `SUPPORTED_IMAGE_TYPES` must have at least one entry |
-| Session DB path | Parent directory of `SESSION_DATABASE_PATH` must exist |
-| Screen frame size | `SCREEN_FRAME_MAX_SIZE` > 0 |
-| Frame rate | `SCREEN_FRAME_RATE` > 0 |
-| Frame window | `SCREEN_FRAME_WINDOW_SECONDS` > 0 |
+| Check              | Condition                                                            |
+| ------------------ | -------------------------------------------------------------------- |
+| Auth provider name | `AUTH_PROVIDER` must be `development` or `hmac`                      |
+| HMAC keys present  | `AUTH_ENABLED=true` + `AUTH_PROVIDER=hmac` requires `AUTH_API_KEYS`  |
+| Rate limits        | `CHAT_RATE_LIMIT`, `MEDIA_RATE_LIMIT`, `TROUBLESHOOT_RATE_LIMIT` ≥ 0 |
+| Rate window        | `RATE_LIMIT_WINDOW_SECONDS` > 0                                      |
+| Image size         | `MAX_IMAGE_UPLOAD_SIZE` > 0                                          |
+| Image types        | `SUPPORTED_IMAGE_TYPES` must have at least one entry                 |
+| Session DB path    | Parent directory of `SESSION_DATABASE_PATH` must exist               |
+| Screen frame size  | `SCREEN_FRAME_MAX_SIZE` > 0                                          |
+| Frame rate         | `SCREEN_FRAME_RATE` > 0                                              |
+| Frame window       | `SCREEN_FRAME_WINDOW_SECONDS` > 0                                    |
 
 On failure, all problems are logged at ERROR level and a `ConfigurationError` is raised — the server does not start. Error messages never contain secret values.
 
@@ -1388,24 +1395,24 @@ All TechFix error responses now share one safe shape:
 
 ```json
 {
-  "error":  "<category>",
+  "error": "<category>",
   "detail": "<safe human-readable message>"
 }
 ```
 
-| HTTP status | `error` category |
-|---|---|
-| 400 | `validation_error` |
-| 401 | `authentication_error` |
-| 403 | `authorization_error` |
-| 404 | `not_found` |
-| 409 | `conflict` |
-| 413 | `validation_error` |
-| 422 | `validation_error` with `detail` as a list of field errors |
-| 429 | `rate_limit_exceeded` |
-| 502 | `provider_error` |
-| 503 | `provider_error` |
-| 500 | `internal_error` |
+| HTTP status | `error` category                                           |
+| ----------- | ---------------------------------------------------------- |
+| 400         | `validation_error`                                         |
+| 401         | `authentication_error`                                     |
+| 403         | `authorization_error`                                      |
+| 404         | `not_found`                                                |
+| 409         | `conflict`                                                 |
+| 413         | `validation_error`                                         |
+| 422         | `validation_error` with `detail` as a list of field errors |
+| 429         | `rate_limit_exceeded`                                      |
+| 502         | `provider_error`                                           |
+| 503         | `provider_error`                                           |
+| 500         | `internal_error`                                           |
 
 No stack traces, Python exception types, API keys, HMAC values, or filesystem paths are ever included in error responses. The `Retry-After` header is preserved on 429 responses.
 
@@ -1415,17 +1422,17 @@ No stack traces, Python exception types, API keys, HMAC values, or filesystem pa
 
 Phase 18 already limits `/api/chat` and `/api/media/image/analyze`. Phase 19 extends rate limiting to the LLM-touching troubleshooting operations:
 
-| Endpoint | Rate-limited |
-|---|---|
-| `POST /api/troubleshoot/start` | ✅ |
-| `POST /api/troubleshoot/{id}/respond` | ✅ |
-| `POST /api/troubleshoot/{id}/diagnostic` | ✅ |
-| `POST /api/troubleshoot/{id}/image` | ✅ |
-| `POST /api/troubleshoot/{id}/fix/approve` | ✅ |
-| `GET  /api/troubleshoot/` | ❌ (read-only) |
-| `GET  /api/troubleshoot/{id}` | ❌ (read-only) |
-| `POST /api/troubleshoot/{id}/cancel` | ❌ (cheap mutation) |
-| `POST /api/troubleshoot/{id}/device` | ❌ (no LLM) |
+| Endpoint                                  | Rate-limited        |
+| ----------------------------------------- | ------------------- |
+| `POST /api/troubleshoot/start`            | ✅                  |
+| `POST /api/troubleshoot/{id}/respond`     | ✅                  |
+| `POST /api/troubleshoot/{id}/diagnostic`  | ✅                  |
+| `POST /api/troubleshoot/{id}/image`       | ✅                  |
+| `POST /api/troubleshoot/{id}/fix/approve` | ✅                  |
+| `GET  /api/troubleshoot/`                 | ❌ (read-only)      |
+| `GET  /api/troubleshoot/{id}`             | ❌ (read-only)      |
+| `POST /api/troubleshoot/{id}/cancel`      | ❌ (cheap mutation) |
+| `POST /api/troubleshoot/{id}/device`      | ❌ (no LLM)         |
 
 **Configuration:**
 
@@ -1456,28 +1463,30 @@ WS /api/troubleshoot/{session_id}/stream
 **Server → Client:** JSON text message with one of two shapes:
 
 Success:
+
 ```json
 {
-    "type":        "analysis",
-    "status":      "success",
-    "observation": {
-        "observations":  ["Wi-Fi icon shows limited connectivity"],
-        "visible_text":  ["Connected, No Internet"],
-        "error_messages": [],
-        "device_clues":  [],
-        "ui_elements":   ["system tray"],
-        "findings":      ["Possible DNS issue"]
-    },
-    "next_step": null
+  "type": "analysis",
+  "status": "success",
+  "observation": {
+    "observations": ["Wi-Fi icon shows limited connectivity"],
+    "visible_text": ["Connected, No Internet"],
+    "error_messages": [],
+    "device_clues": [],
+    "ui_elements": ["system tray"],
+    "findings": ["Possible DNS issue"]
+  },
+  "next_step": null
 }
 ```
 
 Error (recoverable — connection stays open):
+
 ```json
 {
-    "type":   "error",
-    "error":  "invalid_frame",
-    "detail": "Frame exceeds maximum size of 2097152 bytes."
+  "type": "error",
+  "error": "invalid_frame",
+  "detail": "Frame exceeds maximum size of 2097152 bytes."
 }
 ```
 
@@ -1493,10 +1502,10 @@ The authenticated user must own the target session (`session.owner_id == princip
 
 Every frame is validated before analysis:
 
-| Check | Outcome on failure |
-|---|---|
-| Magic-byte MIME detection (JPEG/PNG/WebP) | Error message, connection stays open |
-| Frame size > `SCREEN_FRAME_MAX_SIZE` | Error message, connection stays open |
+| Check                                                            | Outcome on failure                   |
+| ---------------------------------------------------------------- | ------------------------------------ |
+| Magic-byte MIME detection (JPEG/PNG/WebP)                        | Error message, connection stays open |
+| Frame size > `SCREEN_FRAME_MAX_SIZE`                             | Error message, connection stays open |
 | Frame rate > `SCREEN_FRAME_RATE` / `SCREEN_FRAME_WINDOW_SECONDS` | Error message, connection stays open |
 
 Client-supplied MIME types are never trusted — format is determined from magic bytes only.
@@ -1545,13 +1554,13 @@ asyncio.run(stream_frames())
 
 ### Configuration reference (Phase 19 additions)
 
-| Variable | Default | Description |
-|---|---|---|
-| `TROUBLESHOOT_RATE_LIMIT` | `120` | Max troubleshooting LLM requests per principal per window |
-| `SCREEN_STREAM_ENABLED` | `true` | Enable/disable the WebSocket screen-sharing endpoint |
-| `SCREEN_FRAME_MAX_SIZE` | `2097152` | Maximum frame size in bytes (2 MiB) |
-| `SCREEN_FRAME_RATE` | `2` | Max frames processed per principal per window |
-| `SCREEN_FRAME_WINDOW_SECONDS` | `1` | Window duration for frame throttling (seconds) |
+| Variable                      | Default   | Description                                               |
+| ----------------------------- | --------- | --------------------------------------------------------- |
+| `TROUBLESHOOT_RATE_LIMIT`     | `120`     | Max troubleshooting LLM requests per principal per window |
+| `SCREEN_STREAM_ENABLED`       | `true`    | Enable/disable the WebSocket screen-sharing endpoint      |
+| `SCREEN_FRAME_MAX_SIZE`       | `2097152` | Maximum frame size in bytes (2 MiB)                       |
+| `SCREEN_FRAME_RATE`           | `2`       | Max frames processed per principal per window             |
+| `SCREEN_FRAME_WINDOW_SECONDS` | `1`       | Window duration for frame throttling (seconds)            |
 
 ---
 
@@ -1565,14 +1574,14 @@ pytest tests/test_phase19_reliability_screen_stream.py -v
 
 The suite contains **78 deterministic tests** across six sections:
 
-| Section | Tests | Coverage |
-|---|---|---|
-| A. Structured request logging | 13 | Request ID, method/path/status/duration logged, secrets never logged |
-| B. Config validation | 20 | All 10 validation checks, valid config passes, error messages safe |
-| C. Consistent error responses | 9 | All status codes, no tracebacks, no secrets, 422 structure |
-| D. Screen sharing WebSocket | 26 | Auth, ownership, frame formats, throttle, security, observation storage |
-| E. Rate limiting (troubleshooting) | 8 | Start/respond limits, 429 before LLM, read-only not limited |
-| F. MIME detection unit | 7 | JPEG/PNG/WebP/GIF/empty/truncated |
+| Section                            | Tests | Coverage                                                                |
+| ---------------------------------- | ----- | ----------------------------------------------------------------------- |
+| A. Structured request logging      | 13    | Request ID, method/path/status/duration logged, secrets never logged    |
+| B. Config validation               | 20    | All 10 validation checks, valid config passes, error messages safe      |
+| C. Consistent error responses      | 9     | All status codes, no tracebacks, no secrets, 422 structure              |
+| D. Screen sharing WebSocket        | 26    | Auth, ownership, frame formats, throttle, security, observation storage |
+| E. Rate limiting (troubleshooting) | 8     | Start/respond limits, 429 before LLM, read-only not limited             |
+| F. MIME detection unit             | 7     | JPEG/PNG/WebP/GIF/empty/truncated                                       |
 
 Run the complete suite to verify 0 regressions:
 
@@ -1594,7 +1603,7 @@ The current regression suite is reported by pytest; historical phase counts are 
 
 ## Phase 20 — Final Backend Completion & Production Readiness
 
-Phase 20 is the final phase of TechFix backend development.  It adds the
+Phase 20 is the final phase of TechFix backend development. It adds the
 full-system end-to-end test, a security regression suite, production deployment
 support, and confirms the backend is feature-complete for the current project
 scope.
@@ -1669,7 +1678,7 @@ docker run -p 8000:8000 \
   techfix-backend
 ```
 
-The container runs a single Uvicorn worker on port 8000.  For production multi-worker
+The container runs a single Uvicorn worker on port 8000. For production multi-worker
 deployments, use a shared session database and distributed rate limiter.
 
 ---
@@ -1707,7 +1716,7 @@ pytest tests/test_phase20_full_e2e.py -v
 ### Security regression suite
 
 `tests/test_phase20_security_regression.py` collects all security invariants from
-Phases 1–19 into one file.  Run it after any significant change:
+Phases 1–19 into one file. Run it after any significant change:
 
 ```powershell
 pytest tests/test_phase20_security_regression.py -v
@@ -1715,19 +1724,19 @@ pytest tests/test_phase20_security_regression.py -v
 
 Sections covered:
 
-| Section | Invariants |
-|---|---|
-| A. Authentication | Missing/blank/wrong credentials → 401; 401 never invokes LLM |
-| B. Session ownership | Cross-user GET/mutate → 404; `owner_id` cannot be spoofed; listing is owner-scoped |
-| C. Diagnostic security | Unknown IDs rejected; unproposed diagnostics rejected; proposal consumed after use |
-| D. Fix security | Unknown fix rejected; mismatched approval rejected; no proposed fix → 409 |
-| E. Vision/media | Malformed/oversized images rejected; raw bytes not in session; no subprocess |
-| F. Screen sharing | Auth required; cross-user blocked; bad/oversized frames → recoverable error; throttle doesn't invoke analyzer; no raw bytes stored; no subprocess |
-| G. Device collection | No passwords/tokens/keys in device profile; no subprocess in collector |
-| H. LLM/RAG boundary | Unknown LLM-proposed diagnostic/fix rejected; RAG is read-only; no exec/eval |
-| I. Failure safety | Failed diagnostic/fix/vision never resolves session; failures return safe errors |
-| J. Rate limiting | 429 before LLM; safe 429 body; Retry-After present |
-| K. Error safety | No tracebacks; no secrets; every error has `error` field |
+| Section                | Invariants                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A. Authentication      | Missing/blank/wrong credentials → 401; 401 never invokes LLM                                                                                      |
+| B. Session ownership   | Cross-user GET/mutate → 404; `owner_id` cannot be spoofed; listing is owner-scoped                                                                |
+| C. Diagnostic security | Unknown IDs rejected; unproposed diagnostics rejected; proposal consumed after use                                                                |
+| D. Fix security        | Unknown fix rejected; mismatched approval rejected; no proposed fix → 409                                                                         |
+| E. Vision/media        | Malformed/oversized images rejected; raw bytes not in session; no subprocess                                                                      |
+| F. Screen sharing      | Auth required; cross-user blocked; bad/oversized frames → recoverable error; throttle doesn't invoke analyzer; no raw bytes stored; no subprocess |
+| G. Device collection   | No passwords/tokens/keys in device profile; no subprocess in collector                                                                            |
+| H. LLM/RAG boundary    | Unknown LLM-proposed diagnostic/fix rejected; RAG is read-only; no exec/eval                                                                      |
+| I. Failure safety      | Failed diagnostic/fix/vision never resolves session; failures return safe errors                                                                  |
+| J. Rate limiting       | 429 before LLM; safe 429 body; Retry-After present                                                                                                |
+| K. Error safety        | No tracebacks; no secrets; every error has `error` field                                                                                          |
 
 ---
 
@@ -1737,27 +1746,32 @@ The following limitations remain in Phase 20 and should be addressed for
 full production deployment:
 
 **Authentication**
+
 - `DevelopmentAuthProvider` (`X-User-ID`) is not production-grade — any client can claim any identity
 - No RBAC — all authenticated principals have identical capabilities on their own sessions
 - No token expiry or revocation (HMAC signatures expire after ~2 minutes)
 - No built-in user registration or identity management
 
 **Persistence & scalability**
+
 - SQLite is suitable for development and single-process pilots, not for distributed production
 - `InMemoryRateLimiter` is process-local — multi-worker deployments share no rate state
 - No connection pooling for SQLite
 
 **Screen sharing**
+
 - Analysis is frame-by-frame (not continuous); the agent is not invoked per frame
 - No WebSocket-native token mechanism; credentials must be in the HTTP upgrade headers
 - `BaseHTTPMiddleware` logging has minor streaming overhead
 
 **Observability**
+
 - No structured distributed tracing (Phase 20 adds basic per-request logging only)
 - No metrics endpoint (Prometheus/OpenTelemetry)
 - No health-check details beyond "healthy" status
 
 **Testing**
+
 - No load/concurrency tests
 - No chaos engineering scenarios
 
@@ -1777,16 +1791,16 @@ The complete suite currently passes with 632 tests (verify with `pytest -q`).
 
 Breakdown:
 
-| Phase test file | Tests |
-|---|---|
-| Phases 1–11 baseline | 257 |
-| Phase 12b/12c RAG | 36 |
-| Phase 13 session API | 29 |
-| Phase 14 persistence | 15 |
-| Phase 15 lifecycle | 45 |
-| Phase 16 authentication | 74 |
-| Phase 17 chat/media auth | 38 |
-| Phase 18 production hardening | 74 |
-| Phase 19 reliability/screen sharing | 78 |
-| Phase 20 E2E + security regression | 66 (current collection) |
-| **Total** | **632 (current collection)** |
+| Phase test file                     | Tests                        |
+| ----------------------------------- | ---------------------------- |
+| Phases 1–11 baseline                | 257                          |
+| Phase 12b/12c RAG                   | 36                           |
+| Phase 13 session API                | 29                           |
+| Phase 14 persistence                | 15                           |
+| Phase 15 lifecycle                  | 45                           |
+| Phase 16 authentication             | 74                           |
+| Phase 17 chat/media auth            | 38                           |
+| Phase 18 production hardening       | 74                           |
+| Phase 19 reliability/screen sharing | 78                           |
+| Phase 20 E2E + security regression  | 66 (current collection)      |
+| **Total**                           | **632 (current collection)** |

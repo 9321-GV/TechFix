@@ -66,11 +66,19 @@ class TroubleshootDiagnosticResponse(TroubleshootResponse):
 class TroubleshootImageResponse(TroubleshootResponse):
     image_analysis: ImageAnalysisResult
 
+from app.services.troubleshooter.component_scanner import ComponentCheck
+
 class TroubleshootDeviceResponse(BaseModel):
     session_id: str
     device_profile: DeviceProfile | None = None
     status: str
     error: str | None = None
+    problem_category: str | None = None
+    component_checks: list[ComponentCheck] = Field(default_factory=list)
+    summary: str | None = None
+    recommended_next_step: str | None = None
+    step: DiagnosticStep | None = None
+    proposed_fix: ProposedFix | None = None
 
 
 class TroubleshootFixApprovalRequest(BaseModel):

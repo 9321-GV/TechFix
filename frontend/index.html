@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TechFix — AI Windows Troubleshooting Assistant</title>
+  <meta name="description" content="Your AI-powered Windows troubleshooting assistant. Instant answers, automated safe diagnostics, permission-gated fixes, and seamless OEM technician fallback.">
+  <link rel="icon" type="image/png" href="assets/logo.png?v=2">
+  
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="css/style.css?v=8">
+  <link rel="stylesheet" href="css/landing.css?v=8">
+  <link rel="stylesheet" href="css/responsive.css?v=8">
+</head>
+<body>
+
+  <!-- Navigation Bar -->
+  <header class="navbar">
+    <div class="nav-container">
+      <a href="index.html" class="brand-link" aria-label="TechFix Home">
+        <img src="assets/logo.png?v=2" alt="TechFix Logo" class="brand-logo" width="36" height="36">
+        <span class="brand-name">TechFix</span>
+      </a>
+
+      <nav class="nav-links">
+        <a href="#features" class="nav-link">Features</a>
+        <a href="#how-it-works" class="nav-link">How It Works</a>
+        <a href="#safety" class="nav-link">Safety & Privacy</a>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="backend-status-badge" title="FastAPI Backend Health Status">
+          <span class="pulse-dot"></span>
+          <span>Checking API...</span>
+        </div>
+        <a href="chat.html" class="btn btn-primary btn-sm">
+          <span>Launch Assistant</span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero Section -->
+    <section class="hero-section">
+      <!-- Faint ambient backdrop (non-distracting atmospheric depth) -->
+      <div class="hero-ambient-glow" aria-hidden="true"></div>
+
+      <div class="hero-container">
+        <!-- Left Column: Product Narrative & CTAs -->
+        <div class="hero-content">
+          <!-- Hero Brand Identity Lockup -->
+          <div class="hero-brand" aria-label="TechFix Brand">
+            <div class="hero-brand-logo-wrapper">
+              <img src="assets/logo.png?v=2" alt="TechFix Logo" class="hero-brand-logo" width="88" height="88">
+            </div>
+            <div class="hero-brand-wordmark">
+              <span class="wordmark-tech">Tech</span><span class="wordmark-fix">Fix</span>
+            </div>
+          </div>
+
+          <!-- Grounded AI Product Badge -->
+          <div class="hero-pill" aria-label="Grounded Windows AI Intelligence">
+            <span class="badge-sparkle">✦</span>
+            <span>GROUNDED WINDOWS AI INTELLIGENCE</span>
+          </div>
+
+          <!-- Main Product Headline -->
+          <h1 class="hero-title">
+            Your AI-powered Windows<br><span>troubleshooting assistant</span>
+          </h1>
+
+          <!-- Product Description -->
+          <p class="hero-description">
+            Say goodbye to outdated forums and confusing commands. TechFix pairs retrieval-grounded AI with automated, read-only system telemetry and permission-gated safe repairs for Windows laptops.
+          </p>
+
+          <!-- Hero Action CTAs -->
+          <div class="hero-cta-group">
+            <a href="chat.html" class="btn btn-primary btn-lg hero-btn-primary">
+              <span>Get Started Free</span>
+              <svg class="hero-btn-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </a>
+            <a href="chat.html?problem=My%20laptop%20Wi-Fi%20keeps%20disconnecting" class="btn btn-secondary btn-lg hero-btn-secondary">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+              <span>Try Wi-Fi Diagnostic Demo</span>
+            </a>
+          </div>
+
+          <!-- Product Trust Strip -->
+          <div class="hero-trust-strip" aria-label="Security and safety guarantees">
+            <div class="trust-strip-item">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Read-only system telemetry</span>
+            </div>
+            <span class="trust-strip-separator" aria-hidden="true">•</span>
+            <div class="trust-strip-item">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Permission-gated repairs</span>
+            </div>
+            <span class="trust-strip-separator" aria-hidden="true">•</span>
+            <div class="trust-strip-item">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Windows-focused diagnostics</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Floating Miniature TechFix Diagnostic Assistant Interface -->
+        <div class="hero-preview-column">
+          <div class="diagnostic-window" aria-label="Interactive Diagnostic UI Preview">
+            <!-- Window Top Bar -->
+            <div class="diag-win-header">
+              <div class="window-controls">
+                <span class="window-dot dot-red"></span>
+                <span class="window-dot dot-yellow"></span>
+                <span class="window-dot dot-green"></span>
+              </div>
+              <div class="diag-win-title">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                <span>TechFix Diagnostic Engine</span>
+              </div>
+              <div class="diag-live-status">
+                <span class="diag-status-dot"></span>
+                <span>Diagnostic engine ready</span>
+              </div>
+            </div>
+
+            <!-- Window Interactive Content -->
+            <div class="diag-win-body">
+              <!-- User Query Bubble -->
+              <div class="diag-section-user">
+                <div class="diag-meta-bar">
+                  <span class="diag-section-label">Device Issue Query</span>
+                  <span class="diag-device-badge">Dell XPS 13 &bull; Windows 11</span>
+                </div>
+                <div class="diag-user-query">
+                  <div class="query-avatar" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                  </div>
+                  <div class="query-content">
+                    <span class="query-quote">"My Wi-Fi keeps disconnecting every few minutes after sleep"</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- AI Real-Time Diagnosis Card -->
+              <div class="diag-ai-card">
+                <div class="diag-ai-banner">
+                  <div class="diag-alert-tag">
+                    <span class="alert-icon">⚠</span>
+                    <span class="alert-text">Power Saving Sleep Disconnect Detected</span>
+                  </div>
+                  <span class="telemetry-badge">Telemetry Active</span>
+                </div>
+
+                <!-- Animated Step Sequence -->
+                <div class="diag-step-stream">
+                  <div class="diag-stream-row row-success">
+                    <span class="row-icon">✓</span>
+                    <div class="row-content">
+                      <span class="row-title">Adapter Detected</span>
+                      <span class="row-subtitle">Intel(R) Wi-Fi 6 AX201 160MHz (PCIe)</span>
+                    </div>
+                    <span class="row-tag tag-verified">Verified</span>
+                  </div>
+
+                  <div class="diag-stream-row row-success">
+                    <span class="row-icon">✓</span>
+                    <div class="row-content">
+                      <span class="row-title">Network Link Available</span>
+                      <span class="row-subtitle">802.11ax &bull; 5 GHz &bull; RSSI -54 dBm</span>
+                    </div>
+                    <span class="row-tag tag-verified">Healthy</span>
+                  </div>
+
+                  <div class="diag-stream-row row-highlight">
+                    <span class="row-icon icon-warn">⚡</span>
+                    <div class="row-content">
+                      <span class="row-title">Root Cause Identified</span>
+                      <span class="row-subtitle">Selective suspend turned off adapter during sleep state (D3)</span>
+                    </div>
+                    <span class="row-tag tag-issue">Identified</span>
+                  </div>
+                </div>
+
+                <!-- Permission-Gated Fix Execution Area -->
+                <div class="diag-solution-bar">
+                  <div class="solution-meta">
+                    <div class="solution-header">
+                      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                      <span>Safe Permission-Gated Repair</span>
+                    </div>
+                    <span class="solution-note">Disable adapter selective suspend &amp; reset TCP/IP stack</span>
+                  </div>
+                  <a href="chat.html?problem=My%20laptop%20Wi-Fi%20keeps%20disconnecting" class="solution-btn">
+                    <span>Continue diagnosis</span>
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <!-- Window Bottom Telemetry Bar -->
+            <div class="diag-win-footer">
+              <span class="footer-dot"></span>
+              <span>100% read-only telemetry scan &bull; No registry modified without explicit confirmation</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Trust & Safety Bar -->
+    <section class="trust-bar" id="safety">
+      <div class="trust-container">
+        <div class="trust-item">
+          <div class="trust-icon">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <div class="trust-text">
+            <h4>100% Read-Only Scans</h4>
+            <p>Diagnostic telemetry inspects without modifying system files or registries.</p>
+          </div>
+        </div>
+
+        <div class="trust-item">
+          <div class="trust-icon">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
+          </div>
+          <div class="trust-text">
+            <h4>Explicit User Consent</h4>
+            <p>Every automated fix requires your click before any action is executed.</p>
+          </div>
+        </div>
+
+        <div class="trust-item">
+          <div class="trust-icon">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <div class="trust-text">
+            <h4>Privacy By Design</h4>
+            <p>Zero collection of personal files, browsing histories, or credentials.</p>
+          </div>
+        </div>
+
+        <div class="trust-item">
+          <div class="trust-icon">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </div>
+          <div class="trust-text">
+            <h4>Safe OEM Fallback</h4>
+            <p>Hardware failures are clearly flagged with official manufacturer support advice.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Section -->
+    <section class="features-section" id="features">
+      <div class="section-header">
+        <span class="section-badge">Intelligent Capabilities</span>
+        <h2 class="section-title">Engineered Specifically for Windows Laptops</h2>
+        <p class="section-subtitle">
+          Generic chatbots give generic, broken commands. TechFix grounds every recommendation in official Windows architectures and verified troubleshooting manuals.
+        </p>
+      </div>
+
+      <div class="features-grid">
+        <!-- Feature 1 -->
+        <div class="card-glass feature-card">
+          <div class="feature-icon-wrapper">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          </div>
+          <h3 class="feature-title">RAG-Grounded Answers</h3>
+          <p class="feature-text">
+            Every AI diagnosis is retrieved directly from our curated Windows knowledge base. View exact sources, citations, and verified steps for total transparency.
+          </p>
+        </div>
+
+        <!-- Feature 2 -->
+        <div class="card-glass feature-card">
+          <div class="feature-icon-wrapper">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </div>
+          <h3 class="feature-title">One-Click Device Scan</h3>
+          <p class="feature-text">
+            Extract OS build, CPU load, memory limits, and hardware architecture in seconds without touching PowerShell or command prompt.
+          </p>
+        </div>
+
+        <!-- Feature 3 -->
+        <div class="card-glass feature-card">
+          <div class="feature-icon-wrapper">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <h3 class="feature-title">Permission-Gated Fixes</h3>
+          <p class="feature-text">
+            TechFix never runs background changes in secret. You review the assessed risk level, read what will happen, and approve with a single click.
+          </p>
+        </div>
+
+        <!-- Feature 4 -->
+        <div class="card-glass feature-card">
+          <div class="feature-icon-wrapper">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </div>
+          <h3 class="feature-title">Screenshot &amp; Vision Analysis</h3>
+          <p class="feature-text">
+            Upload screenshots of error popups, Blue Screen stop codes, or Device Manager warnings for instant visual OCR and contextual error analysis.
+          </p>
+        </div>
+
+        <!-- Feature 5 -->
+        <div class="card-glass feature-card">
+          <div class="feature-icon-wrapper">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+          </div>
+          <h3 class="feature-title">Live Screen Sharing</h3>
+          <p class="feature-text">
+            Share your screen securely via WebSocket. TechFix analyzes real-time visual frames in memory and guides your troubleshooting interactively.
+          </p>
+        </div>
+
+        <!-- Feature 6 -->
+        <div class="card-glass feature-card">
+          <div class="feature-icon-wrapper">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          </div>
+          <h3 class="feature-title">Safe Hardware Fallback</h3>
+          <p class="feature-text">
+            When an issue is beyond software repair (e.g. failing drive, damaged solder, battery swelling), TechFix stops safely and guides you to authorized support.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- How It Works Section -->
+    <section class="workflow-section" id="how-it-works">
+      <div class="workflow-container">
+        <div class="section-header">
+          <span class="section-badge">User Journey</span>
+          <h2 class="section-title">How TechFix Works</h2>
+          <p class="section-subtitle">
+            A seamless 4-step diagnostic flow designed for everyday Windows laptop users.
+          </p>
+        </div>
+
+        <div class="steps-timeline">
+          <div class="step-card">
+            <div class="step-number">1</div>
+            <h3>Describe Issue</h3>
+            <p>Tell TechFix what's wrong in plain English or pick from common Windows symptoms.</p>
+          </div>
+
+          <div class="step-card">
+            <div class="step-number">2</div>
+            <h3>Scan My Device</h3>
+            <p>One-click telemetry collection inspects OS build, hardware limits, and network state.</p>
+          </div>
+
+          <div class="step-card">
+            <div class="step-number">3</div>
+            <h3>Root Cause Analysis</h3>
+            <p>AI synthesizes telemetry with the knowledge base to pinpoint exact candidate causes.</p>
+          </div>
+
+          <div class="step-card">
+            <div class="step-number">4</div>
+            <h3>Approve &amp; Verify</h3>
+            <p>Review the recommended fix, confirm permission, and verify results automatically.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Call to Action Banner -->
+    <section class="cta-banner">
+      <div class="cta-box">
+        <h2>Ready to fix your Windows laptop?</h2>
+        <p>
+          No downloads, no installations, and no account signup required. Start diagnosing your system right now.
+        </p>
+        <a href="chat.html" class="btn btn-primary btn-lg">
+          <span>Get Started with TechFix</span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="footer-container">
+      <div class="footer-brand">
+        <a href="index.html" class="brand-link">
+          <img src="assets/logo.png?v=2" alt="TechFix Logo" width="28" height="28">
+          <span class="brand-name" style="font-size: 1.1rem;">TechFix</span>
+        </a>
+        <p class="footer-copy">© 2026 TechFix — Your AI-powered Windows troubleshooting assistant.</p>
+      </div>
+
+      <ul class="footer-links">
+        <li><a href="chat.html" class="footer-link">Troubleshooting Assistant</a></li>
+        <li><a href="#features" class="footer-link">Features</a></li>
+        <li><a href="#safety" class="footer-link">Safety Standards</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <!-- Scripts -->
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

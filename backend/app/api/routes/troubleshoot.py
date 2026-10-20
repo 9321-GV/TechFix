@@ -192,25 +192,42 @@ def cancel_session(
 
 
 @router.post("/{session_id}/device", response_model=TroubleshootDeviceResponse,
-             summary="Collect device profile",
-             description="Collect sanitized, read-only Windows device information for an active session.")
+             summary="Collect device profile and component health",
+             description="Collect sanitized, read-only Windows device information and problem-focused component health analysis.")
 def collect_device(
     session_id: str,
     service: Annotated[TroubleshootingService, Depends(get_troubleshooting_service)],
     principal: Annotated[AuthenticatedPrincipal | None, Depends(get_authenticated_principal)],
 ) -> TroubleshootDeviceResponse:
     try:
+        if hasattr(service, "scan_device_and_components"):
+            session, result, scan_result, decision = service.scan_device_and_components(
+                session_id, owner_id=_owner(principal)
+            )
+            return TroubleshootDeviceResponse(
+                session_id=session.session_id,
+                device_profile=result.device_profile,
+                status=result.status,
+                error=result.error,
+                problem_category=scan_result.problem_category,
+                component_checks=scan_result.component_checks,
+                summary=scan_result.summary,
+                recommended_next_step=scan_result.recommended_next_step,
+                step=decision.step if decision else None,
+                proposed_fix=decision.proposed_fix if (decision and decision.proposed_fix) else session.proposed_fix,
+            )
+
         session, result = service.collect_device_for_session(session_id, owner_id=_owner(principal))
+        return TroubleshootDeviceResponse(
+            session_id=session.session_id,
+            device_profile=result.device_profile,
+            status=result.status,
+            error=result.error,
+        )
     except SessionNotFoundError as error:
         raise HTTPException(status_code=404, detail="Troubleshooting session not found.") from error
     except InvalidDiagnosticRequestError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
-    return TroubleshootDeviceResponse(
-        session_id=session.session_id,
-        device_profile=result.device_profile,
-        status=result.status,
-        error=result.error,
-    )
 
 
 @router.post("/{session_id}/image", response_model=TroubleshootImageResponse,

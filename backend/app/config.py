@@ -28,7 +28,7 @@ class Settings:
     # ------------------------------------------------------------------
     # These caps prevent runaway token generation on the local RTX 2050
     # (4 GB VRAM). They are enforced via Ollama's ``options.num_predict``.
-    llm_num_predict_chat: int = 250
+    llm_num_predict_chat: int = 500
     """Max output tokens for normal conversational chat.
     250 tokens ≈ 200–300 words — sufficient for a concise troubleshooting
     guidance sentence or two without generating full essay-length responses."""

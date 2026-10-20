@@ -9,6 +9,10 @@ class WindowsDeviceIdentityCollector:
         manufacturer, model = _windows_manufacturer_model()
         os_name, os_version, os_build, os_edition = _windows_product_info()
         arch = _windows_architecture()
+        cpu_name = _windows_cpu_name() or platform.processor() or platform.machine() or None
+        installed_mem = _windows_installed_memory_bytes()
+        gpu = _windows_gpu_model()
+        storage_total, storage_free = _windows_storage_info()
 
         return DeviceProfile(
             manufacturer=manufacturer,
@@ -17,10 +21,92 @@ class WindowsDeviceIdentityCollector:
             os_version=os_version or platform.release() or None,
             os_build=os_build or platform.version() or None,
             architecture=arch or platform.machine() or None,
-            cpu_model=platform.processor() or platform.machine() or None,
+            cpu_model=cpu_name,
             logical_processors=psutil.cpu_count(logical=True),
             total_memory_bytes=psutil.virtual_memory().total,
+            installed_memory_bytes=installed_mem,
+            gpu_model=gpu,
+            storage_total_bytes=storage_total,
+            storage_free_bytes=storage_free,
         )
+
+
+def _windows_cpu_name() -> str | None:
+    """Read friendly processor marketing name from the registry."""
+    try:
+        import winreg
+        path = r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
+            val = winreg.QueryValueEx(key, "ProcessorNameString")[0]
+            if val and str(val).strip():
+                return " ".join(str(val).split())
+    except (ImportError, OSError):
+        pass
+    return None
+
+
+def _windows_installed_memory_bytes() -> int | None:
+    """Read physically installed RAM in bytes via Windows kernel32."""
+    try:
+        import ctypes
+        mem_kb = ctypes.c_ulonglong()
+        if ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(mem_kb)):
+            return int(mem_kb.value) * 1024
+    except Exception:
+        pass
+    return None
+
+
+def _windows_gpu_model() -> str | None:
+    """Read primary display graphics adapter name from the Windows registry."""
+    try:
+        import winreg
+        path = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as k:
+            i = 0
+            gpus = []
+            while True:
+                try:
+                    sub = winreg.EnumKey(k, i)
+                    i += 1
+                    if sub.isdigit():
+                        with winreg.OpenKey(k, sub) as sub_k:
+                            try:
+                                desc = winreg.QueryValueEx(sub_k, "DriverDesc")[0]
+                                if desc and str(desc).strip():
+                                    desc_clean = str(desc).strip()
+                                    if (
+                                        desc_clean not in gpus
+                                        and "basic render" not in desc_clean.lower()
+                                        and "basic display" not in desc_clean.lower()
+                                    ):
+                                        gpus.append(desc_clean)
+                            except OSError:
+                                pass
+                except OSError:
+                    break
+            if gpus:
+                def _gpu_priority(name: str) -> int:
+                    n = name.lower()
+                    if "geforce" in n or "rtx" in n or "gtx" in n or "radeon" in n or "arc" in n:
+                        return 0
+                    if "nvidia" in n or "amd" in n:
+                        return 1
+                    return 2
+                gpus.sort(key=_gpu_priority)
+                return gpus[0]
+    except Exception:
+        pass
+    return None
+
+
+def _windows_storage_info() -> tuple[int | None, int | None]:
+    """Read total and free storage bytes for the primary system drive (C:)."""
+    try:
+        usage = psutil.disk_usage("C:\\")
+        return usage.total, usage.free
+    except Exception:
+        return None, None
 
 
 def _windows_manufacturer_model() -> tuple[str | None, str | None]:

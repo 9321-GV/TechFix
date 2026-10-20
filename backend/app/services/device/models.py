@@ -12,6 +12,10 @@ class DeviceProfile(BaseModel):
     cpu_model: str | None = None
     logical_processors: int | None = None
     total_memory_bytes: int | None = None
+    installed_memory_bytes: int | None = None
+    gpu_model: str | None = None
+    storage_total_bytes: int | None = None
+    storage_free_bytes: int | None = None
 
 class DeviceCollectionResult(BaseModel):
     model_config = ConfigDict(extra="forbid")

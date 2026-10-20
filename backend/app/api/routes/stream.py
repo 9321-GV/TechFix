@@ -72,9 +72,11 @@ Security invariants preserved
 * The agent is not invoked per-frame to prevent runaway LLM usage
 * Terminal sessions reject new connections immediately
 """
-
 from __future__ import annotations
+from typing_inspection import introspection
+from typing_extensions import override
 
+import inspect
 import json
 import logging
 from typing import Any
@@ -232,8 +234,13 @@ async def screen_stream(
 
     def _resolve(factory):
         override = _app.dependency_overrides.get(factory)
-        return override() if override else factory()
+        target = override or factory
 
+        if inspect.signature(target).parameters:
+            return target(websocket)
+
+        return target()
+    
     svc: TroubleshootingService = _resolve(get_troubleshooting_service)
     img_svc: ImageAnalysisService = _resolve(get_image_analysis_service)
     limiter = _resolve(get_rate_limiter)

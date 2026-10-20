@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TechFix Workspace — AI Windows Troubleshooting</title>
+  <meta name="description" content="Interactive AI troubleshooting workspace for Windows laptop diagnosis, hardware telemetry scanning, and permission-gated safe repairs.">
+  <link rel="icon" type="image/png" href="assets/logo.png?v=2">
+
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/chat.css">
+  <link rel="stylesheet" href="css/responsive.css">
+</head>
+<body>
+
+  <div class="chat-layout">
+    <!-- Sidebar -->
+    <aside class="chat-sidebar">
+      <div class="sidebar-header">
+        <a href="index.html" class="sidebar-brand">
+          <img src="assets/logo.png?v=2" alt="TechFix Logo">
+          <span>TechFix</span>
+        </a>
+        <button class="btn btn-secondary btn-sm" onclick="window.location.reload()" title="Start New Session">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          <span>New</span>
+        </button>
+      </div>
+
+      <div class="sidebar-scrollable">
+        <!-- Session Card -->
+        <div class="session-info-card">
+          <div class="session-header-row">
+            <span style="font-weight: 700; color: #fff;">Troubleshooting Session</span>
+            <span class="badge badge-info" id="sidebar-session-status">Ready</span>
+          </div>
+          <div class="session-id-label">ID: <span id="sidebar-session-id">None</span></div>
+        </div>
+
+        <!-- Device Overview Widget -->
+        <div class="device-telemetry-widget">
+          <div class="widget-title">
+            <span>Your Device</span>
+            <span class="badge badge-neutral" id="sidebar-device-badge" style="font-size: 0.65rem;">Not Scanned</span>
+          </div>
+          <div class="widget-specs-grid">
+            <div class="widget-spec-row">
+              <span class="widget-spec-label">Device</span>
+              <span class="widget-spec-value" id="spec-model">—</span>
+            </div>
+            <div class="widget-spec-row">
+              <span class="widget-spec-label">OS</span>
+              <span class="widget-spec-value" id="spec-os">—</span>
+            </div>
+            <div class="widget-spec-row">
+              <span class="widget-spec-label">Processor</span>
+              <span class="widget-spec-value" id="spec-cpu">—</span>
+            </div>
+            <div class="widget-spec-row">
+              <span class="widget-spec-label">Memory</span>
+              <span class="widget-spec-value" id="spec-ram">—</span>
+            </div>
+            <div class="widget-spec-row">
+              <span class="widget-spec-label">System</span>
+              <span class="widget-spec-value" id="spec-arch">—</span>
+            </div>
+            <div class="widget-spec-row" id="spec-gpu-row" style="display: none;">
+              <span class="widget-spec-label">Graphics</span>
+              <span class="widget-spec-value" id="spec-gpu">—</span>
+            </div>
+            <div class="widget-spec-row" id="spec-storage-row" style="display: none;">
+              <span class="widget-spec-label">Storage</span>
+              <span class="widget-spec-value" id="spec-storage">—</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Sidebar Actions -->
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <div style="font-size: 0.78rem; font-weight: 700; color: var(--text-dim); text-transform: uppercase;">Direct Tools</div>
+          <button class="btn btn-accent btn-sm" onclick="TechFixScan.performDeviceScan('User triggered direct scan')" style="justify-content: flex-start;">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            <span>Scan My Device</span>
+          </button>
+          <button class="btn btn-secondary btn-sm" onclick="document.getElementById('screenshot-file-input').click()" style="justify-content: flex-start;">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span>Upload Screenshot</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="safety-note">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--color-success)" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Safety Lock Active: Scans are strictly read-only. Automatic fixes require permission.</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="chat-main">
+      <!-- Top App Bar -->
+      <div class="chat-appbar">
+        <div class="appbar-left">
+          <button class="mobile-toggle-btn" id="btn-mobile-sidebar" aria-label="Toggle Navigation">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="appbar-title">
+            <span>AI Troubleshooting Assistant</span>
+            <span class="badge badge-info" style="font-size: 0.7rem;">RAG Grounded</span>
+          </div>
+        </div>
+
+        <div class="appbar-right">
+          <div class="backend-status-badge" title="FastAPI Backend Health">
+            <span class="pulse-dot"></span>
+            <span>FastAPI: Active</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Messages Viewport -->
+      <div class="chat-messages">
+        <div class="messages-inner" id="messages-inner">
+          
+          <!-- Welcome Hero (Visible initially) -->
+          <div class="welcome-hero" id="welcome-hero">
+            <div class="welcome-icon-box">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#ffffff" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </div>
+            <h2 class="welcome-title">How can we help your Windows laptop?</h2>
+            <p class="welcome-desc">
+              Describe any error, crash, latency, or hardware problem. TechFix provides immediate answers, runs safe read-only diagnostics, and prepares verified repairs.
+            </p>
+
+            <!-- Quick Suggestion Chips -->
+            <div class="chips-container">
+              <button class="quick-chip" onclick="TechFixChat.handleChipClick('My laptop Wi-Fi keeps disconnecting every few minutes')">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>
+                <span>Wi-Fi drops frequently</span>
+              </button>
+              <button class="quick-chip" onclick="TechFixChat.handleChipClick('My laptop is overheating and the fan runs at 100% constantly')">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                <span>Laptop overheating &amp; loud fan</span>
+              </button>
+              <button class="quick-chip" onclick="TechFixChat.handleChipClick('No audio coming from laptop speakers after Windows update')">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                <span>Audio not working</span>
+              </button>
+              <button class="quick-chip" onclick="TechFixChat.handleChipClick('High RAM and CPU usage causing slow responsiveness')">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                <span>High RAM / Slow performance</span>
+              </button>
+              <button class="quick-chip" onclick="TechFixChat.handleChipClick('Windows Update is stuck downloading at 0% or failing with an error code')">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                <span>Windows update stuck</span>
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Live Screen Streaming Drawer -->
+      <div class="screen-stream-drawer" id="screen-stream-drawer">
+        <div class="screen-stream-header">
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <span class="pulse-dot" style="color: var(--color-danger)"></span>
+            <span>Live Screen Stream</span>
+          </div>
+          <button class="modal-close-btn" onclick="TechFixMedia.stopScreenShare()" title="Close Screen Share">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <video id="screen-stream-video" autoplay muted playsinline class="screen-stream-video"></video>
+        <div class="screen-stream-info" id="screen-stream-info">
+          Streaming active. AI is analyzing visual frames in memory for errors.
+        </div>
+      </div>
+
+      <!-- Bottom Chat Input Bar -->
+      <div class="chat-input-bar">
+        <!-- Attachment Preview Pill -->
+        <div class="attachment-preview-bar" id="attachment-preview-bar">
+          <div class="attachment-preview-pill">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span id="attachment-preview-name">screenshot.png</span>
+            <button class="attachment-remove-btn" id="btn-remove-attachment" aria-label="Remove Attachment">
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="input-container">
+          <!-- Hidden file input for screenshots -->
+          <input type="file" id="screenshot-file-input" accept="image/png,image/jpeg,image/webp" style="display: none;">
+
+          <div class="input-tools">
+            <button class="tool-btn" id="btn-attach" title="Attach Screenshot (PNG, JPEG, WebP)">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            </button>
+            <button class="tool-btn" id="btn-screen-share" title="Share Screen for Live Visual Diagnosis">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+            </button>
+          </div>
+
+          <textarea 
+            id="chat-textarea" 
+            class="chat-textarea" 
+            rows="1" 
+            placeholder="Describe your Windows laptop issue... (Press Enter to send)"
+            aria-label="Problem Description Input"
+          ></textarea>
+
+          <button id="btn-send" class="send-btn" disabled aria-label="Send Message">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          </button>
+        </div>
+
+        <div class="input-subtext">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>TechFix runs safe read-only scans. Automated repairs always require your explicit approval.</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal: Fix Approval Permission -->
+  <div class="modal-overlay" id="modal-fix-approval">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--color-warning)" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>Confirm Fix Execution</span>
+        </h3>
+        <button class="modal-close-btn" onclick="TechFixApp.closeModal('modal-fix-approval')">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="fix-modal-body">
+        <!-- Injected dynamically by scan.js -->
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="TechFixApp.closeModal('modal-fix-approval')">Cancel</button>
+        <button class="btn btn-primary" onclick="TechFixScan.confirmAndExecuteFix()">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>Allow</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Manual Step-by-Step Instructions -->
+  <div class="modal-overlay" id="modal-manual-steps">
+    <div class="modal-window" style="max-width: 600px;">
+      <div class="modal-header">
+        <h3>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--accent-cyan)" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <span>Manual Step-by-Step Instructions</span>
+        </h3>
+        <button class="modal-close-btn" onclick="TechFixApp.closeModal('modal-manual-steps')">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="manual-modal-body">
+        <!-- Injected dynamically by scan.js -->
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" onclick="TechFixApp.closeModal('modal-manual-steps')">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/media.js"></script>
+  <script src="js/scan.js"></script>
+  <script src="js/chat.js"></script>
+</body>
+</html>
