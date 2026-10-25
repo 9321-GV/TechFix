@@ -87,7 +87,7 @@ def create_default_registry() -> FixRegistry:
             risk_level="medium",
             requires_confirmation=True,
             supported_platform="Windows",
-            verification_method="Verify Wi-Fi network adapter operational and connectivity restored",
+            verification_method="Verify the Wi-Fi network adapter is up after restart",
         ),
         restart_wifi_adapter,
         verification=verify_wifi_adapter,

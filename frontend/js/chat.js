@@ -7,6 +7,16 @@ const TechFixChat = (function () {
   let userMessageCount = 0;
   let firstUserMessage = '';
   let hasShownScanPrompt = false;
+  let demoMode = false;
+  let demoSessionId = null;
+  let demoSessionStatus = null;
+  let demoStage = 'ready';
+  let demoGeneration = 0;
+  let liveGeneration = 0;
+  let sendGeneration = 0;
+  let resetPromise = null;
+  const pendingLiveSessionIds = new Set();
+  const liveSessionCancellationPromises = new Map();
 
   /**
    * Initialize chat UI elements and event listeners
@@ -19,8 +29,19 @@ const TechFixChat = (function () {
     const screenBtn = document.getElementById('btn-screen-share');
     const removeAttachBtn = document.getElementById('btn-remove-attachment');
     const mobileToggle = document.getElementById('btn-mobile-sidebar');
+    const modeSelector = document.getElementById('troubleshoot-mode');
+    const resetDemoButton = document.getElementById('btn-reset-demo');
 
     if (!textarea || !sendBtn) return;
+
+    if (modeSelector) {
+      modeSelector.addEventListener('change', () => setMode(modeSelector.value));
+      modeSelector.value = 'live';
+      updateModeControls();
+    }
+    if (resetDemoButton) {
+      resetDemoButton.addEventListener('click', resetDemo);
+    }
 
     // Auto-grow textarea
     textarea.addEventListener('input', () => {
@@ -88,6 +109,14 @@ const TechFixChat = (function () {
       });
       chatContainer.addEventListener('drop', (e) => {
         e.preventDefault();
+        if (demoMode) {
+          TechFixApp.showToast(
+            'Screenshots are not accepted in Demo Mode.',
+            'warning',
+            'Simulated Session Only'
+          );
+          return;
+        }
         if (e.dataTransfer.files && e.dataTransfer.files[0]) {
           TechFixMedia.handleFileSelect(e.dataTransfer.files[0]);
           sendBtn.disabled = false;
@@ -119,7 +148,7 @@ const TechFixChat = (function () {
    * Main Send Message handler
    */
   async function sendMessage() {
-    if (isSending) return;
+    if (isSending || resetPromise) return;
 
     const textarea = document.getElementById('chat-textarea');
     const sendBtn = document.getElementById('btn-send');
@@ -130,6 +159,14 @@ const TechFixChat = (function () {
     const pendingFile = TechFixMedia.getPendingFile();
 
     if (!messageText && !pendingFile) return;
+    if (demoMode && pendingFile) {
+      TechFixApp.showToast(
+        'Attachments are disabled in Demo Mode so no image is sent for analysis.',
+        'warning',
+        'Simulated Session Only'
+      );
+      return;
+    }
 
     // First message tracking
     userMessageCount++;
@@ -150,13 +187,24 @@ const TechFixChat = (function () {
     textarea.style.height = 'auto';
     sendBtn.disabled = true;
     isSending = true;
+    const currentSendGeneration = ++sendGeneration;
+    const currentLiveGeneration = liveGeneration;
+    const currentDemoGeneration = demoGeneration;
+    const sendStartedInDemoMode = demoMode;
 
     // Show Typing Indicator
-    const typingIndicator = showTypingIndicator();
+    const typingIndicator = showTypingIndicator(demoMode);
 
     try {
+      if (demoMode) {
+        await runDemoMessage(messageText);
+        typingIndicator.remove();
+        return;
+      }
+
       // 1. Send conversational RAG-grounded query
       const chatResponse = await TechFixAPI.sendChatMessage(messageText || 'Attached screenshot for diagnosis.');
+      if (!isLiveRequestCurrent(currentLiveGeneration)) return;
 
       // Remove typing indicator
       typingIndicator.remove();
@@ -167,7 +215,12 @@ const TechFixChat = (function () {
       // 3. If there was a pending screenshot, analyze it
       if (pendingFile) {
         const sessionId = TechFixScan.getSessionId();
-        await TechFixMedia.uploadScreenshot(pendingFile, sessionId);
+        await TechFixMedia.uploadScreenshot(
+          pendingFile,
+          sessionId,
+          () => isLiveRequestCurrent(currentLiveGeneration)
+        );
+        if (!isLiveRequestCurrent(currentLiveGeneration)) return;
       }
 
       // 4. CRITICAL FLOW REQUIREMENT:
@@ -178,11 +231,18 @@ const TechFixChat = (function () {
       }
 
     } catch (err) {
-      typingIndicator.remove();
-      appendErrorMessage(err.message);
+      const requestIsCurrent = sendStartedInDemoMode
+        ? demoMode && currentDemoGeneration === demoGeneration
+        : isLiveRequestCurrent(currentLiveGeneration);
+      if (requestIsCurrent) {
+        typingIndicator.remove();
+        appendErrorMessage(err.message);
+      }
     } finally {
-      isSending = false;
-      sendBtn.disabled = !textarea.value.trim();
+      if (currentSendGeneration === sendGeneration) {
+        isSending = false;
+        sendBtn.disabled = !textarea.value.trim();
+      }
     }
   }
 
@@ -302,6 +362,14 @@ const TechFixChat = (function () {
    * Trigger device scan from the prompt button
    */
   function triggerScan() {
+    if (demoMode) {
+      TechFixApp.showToast(
+        'Device diagnostics are disabled in Demo Mode.',
+        'warning',
+        'Simulated Session Only'
+      );
+      return;
+    }
     const promptRow = document.getElementById('scan-prompt-row');
     if (promptRow) {
       promptRow.remove();
@@ -312,7 +380,7 @@ const TechFixChat = (function () {
   /**
    * Show typing indicator
    */
-  function showTypingIndicator() {
+  function showTypingIndicator(isDemo = false) {
     const chatInner = document.getElementById('messages-inner');
     const typing = document.createElement('div');
     typing.className = 'message-row assistant';
@@ -325,12 +393,318 @@ const TechFixChat = (function () {
         <div class="typing-dot"></div>
         <div class="typing-dot"></div>
         <div class="typing-dot"></div>
-        <span style="margin-left: 8px;">Analyzing Windows knowledge base...</span>
+        <span style="margin-left: 8px;">${isDemo ? 'Preparing the simulated scenario...' : 'Analyzing Windows knowledge base...'}</span>
       </div>
     `;
     chatInner.appendChild(typing);
     scrollToBottom();
     return typing;
+  }
+
+  async function runDemoMessage(messageText) {
+    if (demoStage !== 'ready') {
+      appendDemoAssistant(
+        '<p>Choose one of the simulated diagnostic responses above to continue this Wi-Fi scenario.</p>'
+      );
+      return;
+    }
+
+    const generation = demoGeneration;
+    const session = await TechFixAPI.startDemoSession();
+    if (generation !== demoGeneration || !demoMode) {
+      try {
+        await TechFixAPI.cancelSession(session.session_id);
+      } catch (error) {
+        TechFixApp.showToast(error.message, 'error', 'Could Not Reset Demo Session');
+        appendErrorMessage(`Could not reset the Demo Mode session: ${error.message}`);
+      }
+      return;
+    }
+    if (session.demo_mode !== true) {
+      throw new Error('The backend did not confirm a Demo Mode session. Please try again.');
+    }
+    demoSessionId = session.session_id;
+    demoSessionStatus = 'active';
+    demoStage = 'question';
+    appendDemoAssistant(`
+      <p><strong>Simulated Wi-Fi scenario</strong></p>
+      <p>Your message is being used to demonstrate this fixed scenario, not to inspect your laptop. The demo assumes Wi-Fi is connected but internet access is unavailable.</p>
+      <p><strong>Diagnostic question:</strong> Does another device on the same Wi-Fi have internet access?</p>
+      <div class="demo-choice-actions">
+        <button class="btn btn-secondary btn-sm" type="button" onclick="TechFixChat.chooseDemoResponse('other-device-works')">Yes, another device works</button>
+        <button class="btn btn-secondary btn-sm" type="button" onclick="TechFixChat.chooseDemoResponse('no-devices-work')">No, other devices are offline</button>
+      </div>
+    `);
+  }
+
+  function chooseDemoResponse(choice) {
+    if (demoStage !== 'question') return;
+    const otherDeviceWorks = choice === 'other-device-works';
+    if (!otherDeviceWorks && choice !== 'no-devices-work') return;
+    appendUserMessage(
+      otherDeviceWorks
+        ? 'Simulated response: another device has internet access.'
+        : 'Simulated response: other devices are also offline.',
+      null
+    );
+    demoStage = 'fix';
+    appendDemoAssistant(`
+      <p><strong>Simulated assessment:</strong> ${
+        otherDeviceWorks
+          ? 'The Wi-Fi router appears to provide internet to other devices; this demo will suggest refreshing this laptop’s network connection.'
+          : 'The connection issue appears shared by multiple devices; this demo will suggest restarting the router.'
+      }</p>
+      <p><strong>Suggested action (simulation only):</strong> ${
+        otherDeviceWorks
+          ? 'Refresh the laptop’s network connection.'
+          : 'Restart the Wi-Fi router.'
+      } No command or real fix will be run.</p>
+      <button class="btn btn-primary btn-sm" type="button" onclick="TechFixChat.confirmDemoFix()">Confirm simulated fix</button>
+    `);
+  }
+
+  function confirmDemoFix() {
+    if (demoStage !== 'fix') return;
+    demoStage = 'verified';
+    appendDemoAssistant(`
+      <div class="demo-verification">
+        <strong>SIMULATED VERIFICATION — NOT A REAL TEST</strong>
+        <p>For this presentation, the scenario marks the connection as restored. TechFix did not inspect your network or verify your laptop.</p>
+      </div>
+      <p>If the simulated issue should remain unresolved, you can open the repair-shop fallback below.</p>
+      <button class="btn btn-secondary btn-sm" type="button" onclick="TechFixChat.markDemoUnresolved(this)">Mark issue unresolved and open repair-shop fallback</button>
+    `);
+  }
+
+  async function markDemoUnresolved(button) {
+    if (demoStage !== 'verified' || !demoSessionId) return;
+    const marked = await TechFixRepairs.markUnresolved(
+      demoSessionId,
+      button,
+      { demo: true }
+    );
+    if (marked !== false) {
+      demoStage = 'unresolved';
+      demoSessionStatus = 'unresolved';
+    }
+  }
+
+  async function setMode(mode) {
+    const nextDemoMode = mode === 'demo';
+    if (nextDemoMode === demoMode) return true;
+    const wasDemoMode = demoMode;
+
+    liveGeneration += 1;
+    sendGeneration += 1;
+    isSending = false;
+
+    if (demoMode && !await resetDemo()) {
+      const selector = document.getElementById('troubleshoot-mode');
+      if (selector) selector.value = 'demo';
+      return false;
+    }
+
+    const liveSessionId = !wasDemoMode ? window.TechFixScan?.getSessionId() : null;
+    const liveFixInProgress = !wasDemoMode &&
+      window.TechFixScan?.hasPendingFixApproval?.() === true;
+
+    demoMode = nextDemoMode;
+    if (!wasDemoMode) {
+      if (liveSessionId) pendingLiveSessionIds.add(liveSessionId);
+      resetWorkspaceState();
+      userMessageCount = 0;
+      firstUserMessage = '';
+      hasShownScanPrompt = false;
+    }
+    clearConversation();
+    if (demoMode) showDemoWelcome();
+    updateModeControls();
+    const selector = document.getElementById('troubleshoot-mode');
+    if (selector) selector.value = demoMode ? 'demo' : 'live';
+
+    if (demoMode && liveSessionId) {
+      if (liveFixInProgress) {
+        appendModeNotice(
+          'A Live fix approval was already submitted and may still complete. Switching to Demo Mode cannot undo an action the backend has already started; its result will not appear in this Demo conversation.'
+        );
+      } else {
+        await cancelPendingLiveSession(liveSessionId);
+      }
+    } else if (!demoMode) {
+      await cancelPendingLiveSessions();
+    }
+    return true;
+  }
+
+  function updateModeControls() {
+    const indicator = document.getElementById('demo-mode-indicator');
+    const resetButton = document.getElementById('btn-reset-demo');
+    const attachmentButton = document.getElementById('btn-attach');
+    const screenButton = document.getElementById('btn-screen-share');
+    const sidebarScanButton = document.getElementById('btn-sidebar-scan');
+    const sidebarAttachButton = document.getElementById('btn-sidebar-attach');
+    const safetyMessage = document.getElementById('input-safety-message');
+    if (indicator) indicator.hidden = !demoMode;
+    if (resetButton) {
+      resetButton.hidden = !demoMode;
+      resetButton.disabled = !demoMode || Boolean(resetPromise);
+    }
+    if (attachmentButton) attachmentButton.disabled = demoMode;
+    if (screenButton) screenButton.disabled = demoMode;
+    if (sidebarScanButton) sidebarScanButton.disabled = demoMode;
+    if (sidebarAttachButton) sidebarAttachButton.disabled = demoMode;
+    if (safetyMessage) {
+      safetyMessage.textContent = demoMode
+        ? 'Simulated observations and actions only. No device diagnostics, real fixes, or location access.'
+        : 'TechFix runs safe read-only scans. Automated repairs always require your explicit approval.';
+    }
+    if (demoMode && window.TechFixMedia?.isSharingScreen()) {
+      window.TechFixMedia.stopScreenShare();
+    }
+  }
+
+  function resetDemo() {
+    if (resetPromise) return resetPromise;
+
+    const resetButton = document.getElementById('btn-reset-demo');
+    if (resetButton) resetButton.disabled = true;
+    resetPromise = performDemoReset().finally(() => {
+      resetPromise = null;
+      updateModeControls();
+    });
+    return resetPromise;
+  }
+
+  async function performDemoReset() {
+    demoGeneration += 1;
+    if (demoSessionId && demoSessionStatus === 'active') {
+      try {
+        await TechFixAPI.cancelSession(demoSessionId);
+      } catch (error) {
+        TechFixApp.showToast(error.message, 'error', 'Could Not Reset Demo Session');
+        appendErrorMessage(`Could not reset the Demo Mode session: ${error.message}`);
+        return false;
+      }
+    }
+    demoSessionId = null;
+    demoSessionStatus = null;
+    demoStage = 'ready';
+    userMessageCount = 0;
+    firstUserMessage = '';
+    hasShownScanPrompt = false;
+    resetWorkspaceState();
+    clearConversation();
+    if (demoMode) showDemoWelcome();
+    return true;
+  }
+
+  function isLiveRequestCurrent(generation) {
+    return !demoMode && generation === liveGeneration;
+  }
+
+  function cancelPendingLiveSession(sessionId) {
+    if (!sessionId || !pendingLiveSessionIds.has(sessionId)) return Promise.resolve(true);
+    const existingCancellation = liveSessionCancellationPromises.get(sessionId);
+    if (existingCancellation) return existingCancellation;
+    if (window.TechFixScan?.hasPendingFixApproval?.()) return Promise.resolve(false);
+
+    const cancellation = (async () => {
+      try {
+        await TechFixAPI.cancelSession(sessionId);
+        pendingLiveSessionIds.delete(sessionId);
+        return true;
+      } catch (error) {
+        TechFixApp.showToast(error.message, 'error', 'Could Not Close Live Session');
+        appendModeNotice(`Could not close the previous Live session: ${error.message}`);
+        return false;
+      }
+    })().finally(() => {
+      liveSessionCancellationPromises.delete(sessionId);
+    });
+    liveSessionCancellationPromises.set(sessionId, cancellation);
+    return cancellation;
+  }
+
+  async function cancelPendingLiveSessions() {
+    for (const sessionId of [...pendingLiveSessionIds]) {
+      await cancelPendingLiveSession(sessionId);
+    }
+  }
+
+  async function cancelStaleLiveSession(sessionId) {
+    if (!sessionId) return;
+    pendingLiveSessionIds.add(sessionId);
+    await cancelPendingLiveSession(sessionId);
+  }
+
+  async function onLiveFixApprovalSettled(sessionId) {
+    if (!demoMode || !pendingLiveSessionIds.has(sessionId)) return;
+    await cancelPendingLiveSession(sessionId);
+  }
+
+  function appendModeNotice(message) {
+    const chatInner = document.getElementById('messages-inner');
+    const row = document.createElement('div');
+    row.className = 'message-row assistant';
+    row.innerHTML = `
+      <div class="message-avatar avatar-ai">i</div>
+      <div class="message-bubble">
+        <strong>Session notice</strong>
+        <p>${TechFixApp.escapeHtml(message)}</p>
+      </div>
+    `;
+    chatInner.appendChild(row);
+    scrollToBottom();
+  }
+
+  function resetWorkspaceState() {
+    window.TechFixScan?.resetSessionState();
+    window.TechFixApp.closeModal('modal-fix-approval');
+    window.TechFixApp.closeModal('modal-manual-steps');
+    window.TechFixMedia.removeAttachment();
+
+    for (const id of ['fix-modal-body', 'manual-modal-body']) {
+      const modalBody = document.getElementById(id);
+      if (modalBody) modalBody.replaceChildren();
+    }
+
+    const textarea = document.getElementById('chat-textarea');
+    const sendButton = document.getElementById('btn-send');
+    if (textarea) {
+      textarea.value = '';
+      textarea.style.height = 'auto';
+    }
+    if (sendButton) sendButton.disabled = true;
+  }
+
+  function showDemoWelcome() {
+    appendDemoAssistant(`
+      <p><strong>Wi-Fi demo ready.</strong></p>
+      <p>This is a fixed simulated scenario. No device diagnostics, Wi-Fi changes, real fixes, or verification will run.</p>
+      <p>Send a message to start the demo.</p>
+    `);
+  }
+
+  function clearConversation() {
+    const chatInner = document.getElementById('messages-inner');
+    const welcomeHero = document.getElementById('welcome-hero');
+    if (chatInner && welcomeHero) chatInner.replaceChildren(welcomeHero);
+    if (welcomeHero) welcomeHero.style.display = '';
+  }
+
+  function appendDemoAssistant(content) {
+    const chatInner = document.getElementById('messages-inner');
+    const row = document.createElement('div');
+    row.className = 'message-row assistant';
+    row.innerHTML = `
+      <div class="message-avatar avatar-ai">D</div>
+      <div class="message-bubble" style="width: 100%;">
+        <span class="demo-message-label">DEMO · SIMULATED</span>
+        ${content}
+      </div>
+    `;
+    chatInner.appendChild(row);
+    scrollToBottom();
   }
 
   /**
@@ -367,7 +741,18 @@ const TechFixChat = (function () {
     init,
     sendMessage,
     handleChipClick,
-    triggerScan
+    triggerScan,
+    setMode,
+    runDemoMessage,
+    chooseDemoResponse,
+    confirmDemoFix,
+    markDemoUnresolved,
+    resetDemo,
+    getLiveRequestGeneration: () => liveGeneration,
+    isLiveRequestCurrent,
+    cancelStaleLiveSession,
+    onLiveFixApprovalSettled,
+    isDemoMode: () => demoMode
   };
 })();
 

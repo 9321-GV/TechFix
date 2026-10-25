@@ -1,6 +1,7 @@
 """API schemas for troubleshooting sessions."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -46,8 +47,16 @@ class TroubleshootResponse(BaseModel):
     status: AgentStatus
     diagnosis: str | None = None
     step: DiagnosticStep | None = None
+    proposed_diagnostic_id: str | None = None
     sources: list[TroubleshootingSource] = Field(default_factory=list)
     proposed_fix: ProposedFix | None = None
+
+
+class TroubleshootDemoResponse(BaseModel):
+    session_id: str
+    status: SessionStatus
+    demo_mode: Literal[True] = True
+
 
 class TroubleshootDiagnosticRequest(BaseModel):
     model_config = {"extra": "forbid"}
@@ -72,6 +81,8 @@ class TroubleshootDeviceResponse(BaseModel):
     session_id: str
     device_profile: DeviceProfile | None = None
     status: str
+    decision_status: AgentStatus | None = None
+    proposed_diagnostic_id: str | None = None
     error: str | None = None
     problem_category: str | None = None
     component_checks: list[ComponentCheck] = Field(default_factory=list)
@@ -88,6 +99,7 @@ class TroubleshootFixApprovalRequest(BaseModel):
 
     fix_id: str
     confirmed: bool
+    demo_mode: bool = False
 
     @field_validator("fix_id")
     @classmethod
@@ -178,6 +190,12 @@ class TroubleshootSessionListResponse(BaseModel):
 class TroubleshootCancelResponse(BaseModel):
     """Confirmation that a session has been cancelled."""
 
+    session_id: str
+    status: SessionStatus
+    message: str
+
+
+class TroubleshootUnresolvedResponse(BaseModel):
     session_id: str
     status: SessionStatus
     message: str

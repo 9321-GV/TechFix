@@ -11,8 +11,8 @@ from app.services.media.models import ImageAnalysisResult
 from app.services.device.models import DeviceProfile
 
 
-SessionStatus = Literal["active", "diagnosed", "resolved", "failed", "cancelled"]
-TerminalStatus = Literal["resolved", "failed", "cancelled"]
+SessionStatus = Literal["active", "diagnosed", "resolved", "failed", "unresolved", "cancelled"]
+TerminalStatus = Literal["resolved", "failed", "unresolved", "cancelled"]
 
 
 class DeviceInfo(BaseModel):
@@ -139,6 +139,7 @@ class TroubleshootingSession(BaseModel):
     fix_result: FixResult | None = None
     diagnostic_results: list[DiagnosticResult] = Field(default_factory=list)
     visual_observations: list[VisualObservation] = Field(default_factory=list)
+    demo_mode: bool = False
     status: SessionStatus = "active"
 
     @field_validator("session_id", "original_problem")

@@ -148,16 +148,92 @@ def test_wrong_fix_id_and_missing_session_never_execute() -> None:
 
 
 def test_successful_verified_execution_resolves_and_stores_result() -> None:
+    calls: list[str] = []
     service, manager, session_id, _ = service_with_proposal(
-        lambda: ActionOutcome("DNS cache cleared"), verification=lambda: True
+        lambda: calls.append("action") or ActionOutcome("DNS cache cleared"),
+        verification=lambda: calls.append("verification") or True,
     )
 
     session, result, fix = service.approve_fix(session_id, "flush_dns_cache", confirmed=True)
 
     assert result.status == "success"
     assert result.verification_result is True
+    assert calls == ["action", "verification"]
     assert session.status == "resolved"
     assert manager.get_session(session_id).fix_result.fix_id == fix.fix_id
+
+
+def test_demo_approval_simulates_without_calling_fix_or_verifier() -> None:
+    calls: list[str] = []
+    registry = FixRegistry()
+    fix = make_fix("wifi_adapter_restart")
+    registry.register_fix(
+        fix,
+        lambda: calls.append("action") or ActionOutcome("real action ran"),
+        verification=lambda: calls.append("verification") or True,
+    )
+    manager = TroubleshooterSessionManager()
+    session = manager.create_session("Wi-Fi issue", demo_mode=True)
+    manager.update_session(
+        session.session_id,
+        proposed_fix=proposed(fix),
+        status="diagnosed",
+    )
+    service = TroubleshootingService(
+        manager=manager,
+        agent=build_agent({"status": "insufficient_information"}),
+        fix_registry=registry,
+        fix_executor=FixExecutor(registry, platform_detector=lambda: True),
+    )
+
+    _, denied, _ = service.approve_fix(
+        session.session_id, fix.fix_id, confirmed=False
+    )
+    assert denied.status == "denied"
+    assert calls == []
+
+    updated, result, _ = service.approve_fix(
+        session.session_id, fix.fix_id, confirmed=True
+    )
+
+    assert result.status == "simulated"
+    assert "SIMULATED ONLY" in result.message
+    assert result.verification_result is None
+    assert result.details == {
+        "simulated": True,
+        "action_executed": False,
+        "verification_performed": False,
+    }
+    assert updated.status == "diagnosed"
+    assert manager.get_session(session.session_id).fix_result.status == "simulated"
+    assert calls == []
+
+
+def test_demo_mode_request_simulates_a_live_session_fix_at_the_api() -> None:
+    calls: list[str] = []
+    service, _, session_id, _ = service_with_proposal(
+        lambda: calls.append("action") or ActionOutcome("real action ran"),
+        verification=lambda: calls.append("verification") or True,
+    )
+    app.dependency_overrides[get_troubleshooting_service] = lambda: service
+    client = TestClient(app)
+    try:
+        response = client.post(
+            f"/api/troubleshoot/{session_id}/fix/approve",
+            json={
+                "fix_id": "flush_dns_cache",
+                "confirmed": True,
+                "demo_mode": True,
+            },
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["execution_status"] == "simulated"
+    assert "SIMULATED ONLY" in response.json()["message"]
+    assert response.json()["verification"] == {"passed": None}
+    assert calls == []
 
 
 def test_approval_api_returns_execution_and_verification_result() -> None:
@@ -178,6 +254,35 @@ def test_approval_api_returns_execution_and_verification_result() -> None:
     assert response.json()["status"] == "resolved"
     assert response.json()["execution_status"] == "success"
     assert response.json()["verification"] == {"passed": True}
+
+
+def test_failed_approval_returns_200_then_repeat_is_rejected_without_reexecution() -> None:
+    calls: list[str] = []
+    service, _, session_id, _ = service_with_proposal(
+        lambda: calls.append("executed") or ActionOutcome("ran"),
+        verification=lambda: False,
+    )
+    app.dependency_overrides[get_troubleshooting_service] = lambda: service
+    client = TestClient(app)
+    try:
+        first = client.post(
+            f"/api/troubleshoot/{session_id}/fix/approve",
+            json={"fix_id": "flush_dns_cache", "confirmed": True},
+        )
+        repeated = client.post(
+            f"/api/troubleshoot/{session_id}/fix/approve",
+            json={"fix_id": "flush_dns_cache", "confirmed": True},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert first.status_code == 200
+    assert first.json()["status"] == "failed"
+    assert first.json()["execution_status"] == "failed"
+    assert first.json()["verification"] == {"passed": False}
+    assert repeated.status_code == 409
+    assert repeated.json()["detail"] == "session is not active"
+    assert calls == ["executed"]
 
 
 def test_failed_verification_does_not_resolve() -> None:

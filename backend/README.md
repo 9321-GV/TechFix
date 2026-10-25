@@ -6,8 +6,8 @@ Backend foundation for TechFix, an AI-powered troubleshooting assistant for Wind
 
 - Python 3.11 or later
 - `pip`
-- [Ollama](https://ollama.com/) installed and running locally
-- Ollama model pulled: `qwen3-vl:4b-instruct` (or adjust `OLLAMA_MODEL`)
+- [Ollama](https://ollama.com/) installed and running locally for Live Mode
+- Ollama model pulled: `qwen3-vl:4b-instruct` (or adjust `OLLAMA_MODEL`) for Live Mode
 
 ## Setup
 
@@ -37,6 +37,41 @@ uvicorn app.main:app --reload --env-file .env
 ```
 
 The API will be available at `http://127.0.0.1:8000`.
+
+for frontend
+go to frontend directory
+runn this cmd
+python -m http.server 3000
+then search for http://localhost:3000/ in browser
+
+## Run the deterministic Wi-Fi demo
+
+The chat page has a Live Mode / Demo Mode selector. Demo Mode does not call
+Ollama, run device diagnostics, execute fixes, request location, or query repair
+shop providers. The backend must still be running to create an owner-bound demo
+session and mark it unresolved; Ollama does not need to be running.
+
+From the repository root, start the backend in one PowerShell terminal:
+
+```powershell
+Set-Location backend
+.\.venv\Scripts\Activate.ps1
+uvicorn app.main:app --reload --env-file .env
+```
+
+Start the frontend in a second PowerShell terminal:
+
+```powershell
+Set-Location frontend
+py -m http.server 3000
+```
+
+Open `http://localhost:3000/chat.html`, select **Demo Mode**, and enter a
+Wi-Fi problem. Choose either simulated diagnostic response, confirm the
+simulated fix, and then select **Mark issue unresolved and open repair-shop
+fallback**. The fallback explains that provider search is disabled in Demo
+Mode; no real or simulated business listings are displayed. Use **Restart
+Demo** to start the scenario again.
 
 ## Test the health endpoint
 
@@ -122,11 +157,13 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/troubleshoot/<sess
   -ContentType "application/json" -Body '{"fix_id":"flush_dns_cache","confirmed":true}'
 ```
 
-The response contains the session status, safe fix metadata, execution status, verification result, and user-safe message. A denied, unknown, mismatched, unsupported, or failed fix never executes an unregistered action and does not falsely resolve the session.
+The response contains the session status, safe fix metadata, execution status, verification result, and user-safe message. A denied, unknown, mismatched, unsupported, or failed fix never executes an unregistered action and does not falsely resolve the session. Internal execution and verification exceptions are logged with their traceback in the backend process; the API response exposes only a safe error type. Failed sessions are terminal, so a later approval request returns HTTP 409 and does not rerun the action.
+
+The `wifi_adapter_restart` action requires explicit user confirmation and may require the backend process to run with Windows Administrator permissions. It waits up to 30 seconds for the identified Wi-Fi interface to return to the up state; it does not treat connectivity on an unrelated network interface as proof that the Wi-Fi restart succeeded.
 
 ## Adaptive troubleshooting sessions
 
-The troubleshooting agent builds on the in-memory `TroubleshooterSessionManager`. Each request retrieves relevant RAG context, inspects the session's observations and completed/failed steps, then asks the LLM to select exactly one structured next diagnostic step. The agent waits for the user's response before the service records it and chooses the next step. It decides what to inspect but never executes operating-system commands or automatic fixes.
+The troubleshooting agent builds on the `TroubleshooterSessionManager`. Each request retrieves relevant RAG context, inspects the session's observations and completed/failed steps, then chooses the next safe action. For a user-performed check, it gives 2–4 short actions at most and asks the user to report the result; the frontend submits that result to the existing respond endpoint before another decision is made. Registered diagnostics remain separately authorized and identified in the API response. The agent decides what to inspect but never executes operating-system commands or automatic fixes.
 
 Start a session:
 
@@ -141,11 +178,7 @@ Respond to the current step:
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/troubleshoot/<session_id>/respond `
   -ContentType "application/json" -Body '{"response":"It says connected but no internet"}'
 
-  for frontend
-  go to frontend directory
-  runn this cmd
-   python -m http.server 3000
-  then search for http://localhost:3000/ in browser
+
 
 ```
 
@@ -1804,3 +1837,43 @@ Breakdown:
 | Phase 19 reliability/screen sharing | 78                           |
 | Phase 20 E2E + security regression  | 66 (current collection)      |
 | **Total**                           | **632 (current collection)** |
+
+## Nearby computer repair shops
+
+The troubleshooting workspace offers repair-shop help after a fix fails execution or verification, or after the user explicitly indicates that fixes did not resolve the issue. An ordinary diagnostic failure does not automatically mark the session unresolved. The user chooses **Find a repair shop**, then either **Use My Location** (browser permission is requested and coordinates are sent only after consent) or enters an Indian six-digit **PIN Code**.
+
+TechFix uses public OpenStreetMap data: Nominatim resolves PIN codes to a search area and Overpass returns nearby records tagged for electronics repair or computer repair. No Google APIs, paid credentials, or additional dependencies are used. Nominatim is rate-limited to one request per second per backend process; Overpass and Nominatim are public community services and may be slow, unavailable, rate-limited, incomplete, or have no mapped repair shops. Results reflect community-maintained OSM data and are not endorsements or guaranteed current. Business name is required; address and phone are shown only when the OSM record supplies them.
+
+Each result has an **Open in Google Maps** search link generated from that shop's name and address. The link only opens a Google Maps search; TechFix does not fetch information from Google Maps or claim the link is a verified business listing. If OSM returns no shops, the user can open a broader Google Maps search for computer/laptop repair shops near the chosen area. Provider errors are shown and also offer a manual Google Maps search.
+
+No API keys or billing setup are required. `REPAIR_SHOPS_DEFAULT_RADIUS_METERS` optionally configures the search radius (100–20,000 m; default 5,000 m). In the UI, **Still unresolved? Find professional help** is available after a scan/diagnostic when it has no next step or proposed fix; the user explicitly marks the active session unresolved before searching. The fix-failure fallback is also available, but reaching it requires approving and running the proposed fix, so do not use that path just to test.
+
+To verify without a real issue or any OS action, run the isolated API integration test below. It creates a test session through `POST /api/troubleshoot/start`, marks it unresolved through the existing endpoint, then searches through the existing repair-shop endpoint. Its LLM and Nominatim/Overpass HTTP responses are deterministic fakes; it also verifies that a different authenticated owner receives 404 and does not cause a provider request. No fix is approved or executed, and the test uses an in-memory session repository.
+
+From `backend` in PowerShell, run the mocked integration/provider tests:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\test_repair_shops.py -q
+```
+
+Expected: all non-live tests pass and the live-provider test is skipped. The lifecycle integration test verifies the returned test shop `Laptop Repair Center`; the service unit tests cover the empty-result/manual Google Maps fallback and provider errors. For the frontend behavior tests, run from the repository root:
+
+```powershell
+node --test frontend\tests\repair-shops.test.js
+```
+
+To opt in to a real Nominatim PIN lookup and Overpass query, run the separate live test from `backend` (this makes outbound requests to public OpenStreetMap community services; provider coverage and availability vary):
+
+```powershell
+$env:TECHFIX_LIVE_REPAIR_SHOPS = "1"
+$env:TECHFIX_REPAIR_SHOPS_PIN_CODE = "560001"
+.\.venv\Scripts\python.exe -m pytest tests\test_repair_shops.py -k live -s -q
+Remove-Item Env:TECHFIX_LIVE_REPAIR_SHOPS
+Remove-Item Env:TECHFIX_REPAIR_SHOPS_PIN_CODE
+```
+
+When available, the live test prints `LIVE_PROVIDER=Nominatim+Overpass` and the count of OSM records returned; zero shops is a valid live result, not a mocked result. A public-provider 502 is reported as `LIVE_PROVIDER=unavailable` and skipped; inspect the API/provider response rather than treating that as a search result. No laptop location, device diagnostics, fix, adapter restart, or settings changes are involved in either API test. For manual UI testing, serve the `frontend` directory locally, e.g. `python -m http.server 3000` from `frontend`, and use the explicit unresolved option only when the current scan/diagnostic offers it. Test both location permission and a valid PIN code; deny permission to verify the PIN alternative. Provider availability and local OSM coverage affect live results.
+
+Run focused backend tests from `backend` using `pytest tests\test_repair_shops.py -q`, and frontend fallback tests from the repository root using `node --test frontend\tests\repair-shops.test.js`.
+
+`GET /api/troubleshoot/{session_id}/repair-shops` accepts either `latitude` plus `longitude`, or `pin_code`, and an optional radius in meters. It is available only for failed or explicitly unresolved sessions and preserves the existing authenticated session-ownership check. `POST /api/troubleshoot/{session_id}/unresolved` records explicit user confirmation.

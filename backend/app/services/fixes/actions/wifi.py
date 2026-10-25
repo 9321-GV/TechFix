@@ -4,7 +4,6 @@ import subprocess
 import time
 import psutil
 
-from app.services.fixes.actions.network import check_network_connectivity
 from app.services.fixes.types import ActionOutcome
 
 
@@ -52,22 +51,35 @@ def restart_wifi_adapter() -> ActionOutcome:
     if not adapter_name:
         raise RuntimeError("No Wi-Fi network adapter was detected on this system.")
 
+    escaped_adapter_name = adapter_name.replace("'", "''")
+    restart_script = (
+        "try { "
+        f"Restart-NetAdapter -Name '{escaped_adapter_name}' "
+        "-Confirm:$false -ErrorAction Stop "
+        "} catch { "
+        "[Console]::Error.WriteLine($_.Exception.Message); exit 1 "
+        "}"
+    )
     completed = subprocess.run(
         [
             "powershell",
             "-NoProfile",
             "-NonInteractive",
             "-Command",
-            f"Restart-NetAdapter -Name '{adapter_name}' -Confirm:$false",
+            restart_script,
         ],
         capture_output=True,
         text=True,
-        timeout=20,
+        timeout=30,
         check=False,
     )
     if completed.returncode != 0:
         err = completed.stderr.strip() or completed.stdout.strip()
-        if "PermissionDenied" in err or "Access is denied" in err:
+        normalized_error = err.casefold()
+        if any(
+            marker in normalized_error
+            for marker in ("permissiondenied", "access is denied", "unauthorizedaccess")
+        ):
             raise RuntimeError(
                 f"Restarting Wi-Fi adapter '{adapter_name}' requires Windows Administrator permissions."
             )
@@ -80,25 +92,23 @@ def restart_wifi_adapter() -> ActionOutcome:
 
 
 def verify_wifi_adapter() -> bool:
-    """Verify that the Wi-Fi adapter is up and operational after restart."""
-    # Allow a brief moment for adapter re-initialization
-    time.sleep(1.0)
+    """Verify the detected Wi-Fi interface returns to the up state."""
+    adapter_name = _find_wifi_adapter_name()
+    if not adapter_name:
+        return False
 
-    # 1. Test basic network connectivity
-    try:
-        outcome = check_network_connectivity()
-        if outcome and "status_code" in outcome.details:
-            return True
-    except Exception:
-        pass
-
-    # 2. Check if the Wi-Fi interface is UP in net_if_stats
-    try:
+    for attempt in range(30):
         stats = psutil.net_if_stats()
-        for name, stat in stats.items():
-            if ("wi-fi" in name.lower() or "wireless" in name.lower()) and stat.isup:
-                return True
-    except Exception:
-        pass
-
+        adapter_stats = next(
+            (
+                stat
+                for name, stat in stats.items()
+                if name.casefold() == adapter_name.casefold()
+            ),
+            None,
+        )
+        if adapter_stats is not None and adapter_stats.isup:
+            return True
+        if attempt < 29:
+            time.sleep(1.0)
     return False

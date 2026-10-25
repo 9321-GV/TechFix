@@ -11,6 +11,8 @@
  * - POST /api/troubleshoot/{session_id}/respond
  * - POST /api/troubleshoot/{session_id}/fix/approve
  * - POST /api/troubleshoot/{session_id}/cancel
+ * - POST /api/troubleshoot/{session_id}/unresolved
+ * - GET  /api/troubleshoot/{session_id}/repair-shops
  * - POST /api/troubleshoot/{session_id}/image
  * - POST /api/media/image/analyze
  * - WS   /api/troubleshoot/{session_id}/stream
@@ -134,6 +136,16 @@ const TechFixAPI = (function () {
     },
 
     /**
+     * Create an owner-bound deterministic demo session without invoking the LLM.
+     * POST /api/troubleshoot/demo/start
+     */
+    async startDemoSession() {
+      return await request('/api/troubleshoot/demo/start', {
+        method: 'POST',
+      });
+    },
+
+    /**
      * Collect sanitized read-only Windows device information for active session
      * POST /api/troubleshoot/{session_id}/device
      * @param {string} sessionId
@@ -174,17 +186,18 @@ const TechFixAPI = (function () {
     },
 
     /**
-     * Explicitly approve and execute registered fix
+     * Approve a registered fix; Demo Mode requests are simulated by the backend.
      * POST /api/troubleshoot/{session_id}/fix/approve
      * @param {string} sessionId
      * @param {string} fixId
      * @param {boolean} confirmed
+     * @param {boolean} demoMode Request simulation only; cannot enable live execution.
      * @returns {Promise<object>}
      */
-    async approveFix(sessionId, fixId, confirmed = true) {
+    async approveFix(sessionId, fixId, confirmed = true, demoMode = false) {
       return await request(`/api/troubleshoot/${encodeURIComponent(sessionId)}/fix/approve`, {
         method: 'POST',
-        body: JSON.stringify({ fix_id: fixId, confirmed }),
+        body: JSON.stringify({ fix_id: fixId, confirmed, demo_mode: demoMode }),
       });
     },
 
@@ -199,6 +212,27 @@ const TechFixAPI = (function () {
         method: 'POST',
       });
     },
+
+    async markSessionUnresolved(sessionId) {
+      return await request(`/api/troubleshoot/${encodeURIComponent(sessionId)}/unresolved`, {
+        method: 'POST',
+      });
+    },
+
+    async findRepairShops(sessionId, search, radius = 5000) {
+      const params = new URLSearchParams({ radius: String(radius) });
+      if (search.latitude !== undefined && search.longitude !== undefined) {
+        params.set('latitude', String(search.latitude));
+        params.set('longitude', String(search.longitude));
+      } else if (search.pinCode) {
+        params.set('pin_code', search.pinCode);
+      }
+      return await request(
+        `/api/troubleshoot/${encodeURIComponent(sessionId)}/repair-shops?${params.toString()}`,
+        { method: 'GET' }
+      );
+    },
+
 
     /**
      * Analyze uploaded screenshot in session memory

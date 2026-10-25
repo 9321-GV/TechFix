@@ -13,6 +13,14 @@ const TechFixMedia = (function () {
    */
   function handleFileSelect(file) {
     if (!file) return;
+    if (window.TechFixChat?.isDemoMode()) {
+      TechFixApp.showToast(
+        'Screenshots are disabled in Demo Mode.',
+        'warning',
+        'Simulated Session Only'
+      );
+      return;
+    }
 
     // Validate image MIME type
     const validTypes = ['image/png', 'image/jpeg', 'image/webp'];
@@ -58,8 +66,16 @@ const TechFixMedia = (function () {
   /**
    * Upload screenshot to active session or standalone image analyzer
    */
-  async function uploadScreenshot(fileToUpload, sessionId) {
+  async function uploadScreenshot(fileToUpload, sessionId, isCurrent = () => true) {
     if (!fileToUpload) return null;
+    if (window.TechFixChat?.isDemoMode()) {
+      TechFixApp.showToast(
+        'Image analysis is disabled in Demo Mode.',
+        'warning',
+        'Simulated Session Only'
+      );
+      return null;
+    }
 
     try {
       TechFixApp.showToast('Analyzing screenshot for visual clues & error text...', 'info');
@@ -71,9 +87,11 @@ const TechFixMedia = (function () {
         analysisResult = await TechFixAPI.analyzeStandaloneImage(fileToUpload);
       }
 
+      if (!isCurrent()) return null;
       removeAttachment();
       return analysisResult;
     } catch (err) {
+      if (!isCurrent()) return null;
       TechFixApp.showToast(err.message, 'error', 'Image Analysis Failed');
       throw err;
     }
@@ -83,6 +101,14 @@ const TechFixMedia = (function () {
    * Start Screen Sharing via getDisplayMedia and WebSocket stream
    */
   async function startScreenShare(sessionId) {
+    if (window.TechFixChat?.isDemoMode()) {
+      TechFixApp.showToast(
+        'Screen sharing is disabled in Demo Mode.',
+        'warning',
+        'Simulated Session Only'
+      );
+      return;
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
       TechFixApp.showToast('Screen sharing is not supported in this browser.', 'warning');
       return;

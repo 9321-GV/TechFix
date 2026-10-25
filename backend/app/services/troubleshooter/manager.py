@@ -84,6 +84,7 @@ class TroubleshooterSessionManager:
         device_info: DeviceInfo | None = None,
         symptoms: Sequence[str] | None = None,
         owner_id: str | None = None,
+        demo_mode: bool = False,
     ) -> TroubleshootingSession:
         """Create and persist an active session with a collision-safe ID."""
         now = _utcnow()
@@ -94,6 +95,7 @@ class TroubleshooterSessionManager:
             device_info=device_info,
             symptoms=list(symptoms or []),
             owner_id=owner_id,
+            demo_mode=demo_mode,
             created_at=now,
             updated_at=now,
         )
@@ -293,9 +295,9 @@ class TroubleshooterSessionManager:
         owner_id: str | None = None,
     ) -> TroubleshootingSession:
         """Close a session with a terminal status."""
-        if status not in {"resolved", "failed", "cancelled"}:
+        if status not in {"resolved", "failed", "unresolved", "cancelled"}:
             raise InvalidSessionUpdateError(
-                "close status must be resolved, failed, or cancelled"
+                "close status must be resolved, failed, unresolved, or cancelled"
             )
         return self.update_session(
             session_id,
@@ -379,7 +381,7 @@ class TroubleshooterSessionManager:
         owner_id: str | None,
     ) -> TroubleshootingSession:
         session = self._require_owned(session_id, owner_id)
-        if session.status in {"resolved", "failed", "cancelled"}:
+        if session.status in {"resolved", "failed", "unresolved", "cancelled"}:
             raise InvalidSessionUpdateError("closed sessions cannot be updated")
         return session
 

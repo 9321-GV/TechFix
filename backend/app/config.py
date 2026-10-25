@@ -29,9 +29,9 @@ class Settings:
     # These caps prevent runaway token generation on the local RTX 2050
     # (4 GB VRAM). They are enforced via Ollama's ``options.num_predict``.
     llm_num_predict_chat: int = 500
-    """Max output tokens for normal conversational chat.
-    250 tokens ≈ 200–300 words — sufficient for a concise troubleshooting
-    guidance sentence or two without generating full essay-length responses."""
+    """Max output tokens per conversational chat completion.
+    A response stopped by this limit is continued once, without repeating its
+    prior text; a second limit hit is clearly marked for the user."""
 
     llm_num_predict_structured: int = 1024
     """Max output tokens for structured JSON responses (troubleshooting
@@ -56,6 +56,7 @@ class Settings:
     rag_store_path: Path = DEFAULT_RAG_STORE_PATH
     rag_top_k: int = 3
     fix_ping_target: str = "1.1.1.1"
+    repair_shops_default_radius_meters: int = 5000
     max_image_upload_size: int = 5 * 1024 * 1024
     supported_image_types: tuple[str, ...] = ("image/png", "image/jpeg", "image/webp")
     session_db_path: Path = DEFAULT_SESSION_DB_PATH
@@ -187,6 +188,10 @@ def get_settings() -> Settings:
         rag_store_path=Path(os.getenv("RAG_STORE_PATH", DEFAULT_RAG_STORE_PATH)),
         rag_top_k=rag_top_k,
         fix_ping_target=os.getenv("FIX_PING_TARGET", Settings.fix_ping_target),
+        repair_shops_default_radius_meters=env_int(
+            "REPAIR_SHOPS_DEFAULT_RADIUS_METERS",
+            Settings.repair_shops_default_radius_meters,
+        ),
         max_image_upload_size=env_int("MAX_IMAGE_UPLOAD_SIZE", Settings.max_image_upload_size),
         supported_image_types=tuple(os.getenv("SUPPORTED_IMAGE_TYPES", ",".join(Settings.supported_image_types)).split(",")),
         session_db_path=Path(os.getenv("SESSION_DATABASE_PATH", DEFAULT_SESSION_DB_PATH)),

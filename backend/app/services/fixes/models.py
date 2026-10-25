@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 RiskLevel = Literal["none", "low", "medium", "high"]
-FixStatus = Literal["success", "failed", "denied", "unavailable", "not_supported"]
+FixStatus = Literal["success", "failed", "denied", "unavailable", "not_supported", "simulated"]
 
 
 class Fix(BaseModel):

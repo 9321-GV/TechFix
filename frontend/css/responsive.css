@@ -199,6 +199,28 @@
     position: relative;
   }
 
+  .chat-appbar {
+    height: auto;
+    min-height: 60px;
+    padding: 8px 16px;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .appbar-right {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .backend-status-badge {
+    display: none;
+  }
+
+  .appbar-title .badge {
+    display: none;
+  }
+
   .chat-sidebar {
     position: absolute;
     top: 0;

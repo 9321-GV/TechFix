@@ -1,11 +1,15 @@
 """Safe executor for registered, confirmed fixes."""
 
+import logging
 from collections.abc import Callable
 from datetime import datetime, timezone
 
 from app.services.fixes.models import FixResult
 from app.services.fixes.platform import is_windows
 from app.services.fixes.registry import FixNotFoundError, FixRegistry
+
+
+_logger = logging.getLogger("techfix.fixes")
 
 
 class FixExecutor:
@@ -67,6 +71,7 @@ class FixExecutor:
                 timestamp=timestamp,
             )
         except Exception as error:
+            _logger.exception("Fix execution or verification failed for fix_id=%s", fix_id)
             return FixResult(
                 fix_id=fix_id,
                 status="failed",

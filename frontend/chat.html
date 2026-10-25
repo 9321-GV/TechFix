@@ -79,11 +79,11 @@
         <!-- Quick Sidebar Actions -->
         <div style="display: flex; flex-direction: column; gap: 8px;">
           <div style="font-size: 0.78rem; font-weight: 700; color: var(--text-dim); text-transform: uppercase;">Direct Tools</div>
-          <button class="btn btn-accent btn-sm" onclick="TechFixScan.performDeviceScan('User triggered direct scan')" style="justify-content: flex-start;">
+          <button class="btn btn-accent btn-sm" id="btn-sidebar-scan" onclick="TechFixScan.performDeviceScan('User triggered direct scan')" style="justify-content: flex-start;">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
             <span>Scan My Device</span>
           </button>
-          <button class="btn btn-secondary btn-sm" onclick="document.getElementById('screenshot-file-input').click()" style="justify-content: flex-start;">
+          <button class="btn btn-secondary btn-sm" id="btn-sidebar-attach" onclick="document.getElementById('screenshot-file-input').click()" style="justify-content: flex-start;">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
             <span>Upload Screenshot</span>
           </button>
@@ -113,6 +113,15 @@
         </div>
 
         <div class="appbar-right">
+          <label class="mode-selector" for="troubleshoot-mode">
+            Mode
+            <select id="troubleshoot-mode" aria-label="Troubleshooting mode">
+              <option value="live">Live Mode</option>
+              <option value="demo">Demo Mode</option>
+            </select>
+          </label>
+          <span class="demo-mode-indicator" id="demo-mode-indicator" hidden>DEMO MODE · SIMULATED</span>
+          <button class="btn btn-secondary btn-sm" id="btn-reset-demo" type="button" hidden>Restart Demo</button>
           <div class="backend-status-badge" title="FastAPI Backend Health">
             <span class="pulse-dot"></span>
             <span>FastAPI: Active</span>
@@ -220,7 +229,7 @@
 
         <div class="input-subtext">
           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span>TechFix runs safe read-only scans. Automated repairs always require your explicit approval.</span>
+          <span id="input-safety-message">TechFix runs safe read-only scans. Automated repairs always require your explicit approval.</span>
         </div>
       </div>
     </main>
@@ -277,6 +286,7 @@
   <script src="js/app.js"></script>
   <script src="js/media.js"></script>
   <script src="js/scan.js"></script>
+  <script src="js/repair-shops.js"></script>
   <script src="js/chat.js"></script>
 </body>
 </html>

@@ -70,6 +70,13 @@ class TroubleshootingService:
         if self._session_expiry_minutes > 0:
             self._manager.expire_if_stale(session_id, self._session_expiry_minutes)
 
+    @staticmethod
+    def _ensure_live_session(session: TroubleshootingSession) -> None:
+        if session.demo_mode:
+            raise InvalidDiagnosticRequestError(
+                "Live diagnostics and actions are disabled for demo sessions."
+            )
+
     def get_session(
         self,
         session_id: str,
@@ -102,7 +109,7 @@ class TroubleshootingService:
         """Transition an active session to cancelled without executing anything."""
         self._check_expiry(session_id)
         session = self._manager.get_session(session_id, owner_id=owner_id)
-        if session.status in {"resolved", "failed", "cancelled"}:
+        if session.status in {"resolved", "failed", "unresolved", "cancelled"}:
             raise SessionCancellationError(
                 f"session cannot be cancelled because it is already {session.status}"
             )
@@ -115,7 +122,8 @@ class TroubleshootingService:
     ) -> tuple[TroubleshootingSession, DeviceCollectionResult]:
         self._check_expiry(session_id)
         session = self._manager.get_session(session_id, owner_id=owner_id)
-        if session.status in {"resolved", "failed", "cancelled"}:
+        self._ensure_live_session(session)
+        if session.status in {"resolved", "failed", "unresolved", "cancelled"}:
             raise InvalidDiagnosticRequestError("session is not active")
         result = (self._device_identity_service or get_device_identity_service()).collect()
         if result.device_profile is not None:
@@ -193,7 +201,8 @@ class TroubleshootingService:
     ) -> tuple[TroubleshootingSession, ImageAnalysisResult, TroubleshootingDecision]:
         self._check_expiry(session_id)
         session = self._manager.get_session(session_id, owner_id=owner_id)
-        if session.status in {"resolved", "failed", "cancelled"}:
+        self._ensure_live_session(session)
+        if session.status in {"resolved", "failed", "unresolved", "cancelled"}:
             raise InvalidDiagnosticRequestError("session is not active")
         analysis = (self._image_analysis_service or get_image_analysis_service()).analyze(image_bytes, mime_type)
         if analysis.status != "success":
@@ -214,7 +223,8 @@ class TroubleshootingService:
     ) -> tuple[TroubleshootingSession, DiagnosticResult, TroubleshootingDecision]:
         self._check_expiry(session_id)
         session = self._manager.get_session(session_id, owner_id=owner_id)
-        if session.status in {"resolved", "failed", "cancelled"}:
+        self._ensure_live_session(session)
+        if session.status in {"resolved", "failed", "unresolved", "cancelled"}:
             raise InvalidDiagnosticRequestError("session is not active")
         if session.proposed_diagnostic_id != diagnostic_id:
             raise InvalidDiagnosticRequestError("diagnostic was not proposed for this session")
@@ -248,6 +258,29 @@ class TroubleshootingService:
             })
         return session, decision
 
+    def start_demo_session(self, owner_id: str | None = None) -> TroubleshootingSession:
+        """Create an owner-bound Wi-Fi demo session without invoking the agent."""
+        session = self._manager.create_session(
+            "Wi-Fi is connected but the internet is not working.",
+            symptoms=["Wi-Fi connected", "Internet unavailable"],
+            owner_id=owner_id,
+            demo_mode=True,
+        )
+        if self._fix_registry.has_fix("wifi_adapter_restart"):
+            fix = self._fix_registry.get_fix("wifi_adapter_restart").metadata
+            session = self._manager.update_session(
+                session.session_id,
+                owner_id=owner_id,
+                proposed_fix=ProposedFix(
+                    fix_id=fix.fix_id,
+                    name=fix.name,
+                    description=fix.description,
+                    risk_level=fix.risk_level,
+                    requires_confirmation=fix.requires_confirmation,
+                ),
+            )
+        return session
+
     def request_fix(
         self,
         session_id: str,
@@ -256,7 +289,11 @@ class TroubleshootingService:
         """Return the currently proposed registered fix without executing it."""
         self._check_expiry(session_id)
         session = self._manager.get_session(session_id, owner_id=owner_id)
-        if session.status in {"resolved", "failed", "cancelled"}:
+        if session.demo_mode:
+            raise InvalidFixApprovalError(
+                "Live fixes are disabled for demo sessions."
+            )
+        if session.status in {"resolved", "failed", "unresolved", "cancelled"}:
             raise InvalidFixApprovalError("closed sessions cannot request a fix")
         if session.proposed_fix is None:
             raise InvalidFixApprovalError("no fix has been proposed for this session")
@@ -268,11 +305,12 @@ class TroubleshootingService:
         fix_id: str,
         confirmed: bool,
         owner_id: str | None = None,
+        demo_mode: bool = False,
     ) -> tuple[TroubleshootingSession, FixResult, ProposedFix]:
-        """Validate approval and execute only the session's registered proposed fix."""
+        """Validate approval and simulate demo fixes or execute live fixes."""
         self._check_expiry(session_id)
         session = self._manager.get_session(session_id, owner_id=owner_id)
-        if session.status in {"resolved", "failed", "cancelled"}:
+        if session.status in {"resolved", "failed", "unresolved", "cancelled"}:
             raise InvalidFixApprovalError("session is not active")
         if session.proposed_fix is None:
             raise InvalidFixApprovalError("no fix has been proposed for this session")
@@ -283,16 +321,56 @@ class TroubleshootingService:
         except FixNotFoundError as error:
             raise InvalidFixApprovalError("the proposed fix is no longer available") from error
 
-        result = self._fix_executor.execute(registered.metadata.fix_id, confirmed=confirmed)
+        if session.demo_mode or demo_mode:
+            if registered.metadata.requires_confirmation and not confirmed:
+                result = FixResult(
+                    fix_id=fix_id,
+                    status="denied",
+                    message="Explicit user confirmation is required for this fix.",
+                )
+            else:
+                result = FixResult(
+                    fix_id=fix_id,
+                    status="simulated",
+                    message=(
+                        f"SIMULATED ONLY: {registered.metadata.name} was not executed, "
+                        "and no verification was performed."
+                    ),
+                    details={
+                        "simulated": True,
+                        "action_executed": False,
+                        "verification_performed": False,
+                    },
+                )
+        else:
+            result = self._fix_executor.execute(
+                registered.metadata.fix_id, confirmed=confirmed
+            )
         next_status = session.status
         if result.status == "success" and result.verification_result is True:
             next_status = "resolved"
-        elif result.status == "failed":
+        elif result.status == "failed" or result.verification_result is False:
             next_status = "failed"
         updated = self._manager.update_session(
             session_id, owner_id=owner_id, fix_result=result, status=next_status
         )
         return updated, result, session.proposed_fix
+
+    def mark_unresolved(
+        self,
+        session_id: str,
+        owner_id: str | None = None,
+    ) -> TroubleshootingSession:
+        """Record the user's explicit confirmation that the issue remains."""
+        self._check_expiry(session_id)
+        session = self._manager.get_session(session_id, owner_id=owner_id)
+        if session.status in {"failed", "unresolved"}:
+            return session
+        if session.status == "resolved" or session.status == "cancelled":
+            raise InvalidDiagnosticRequestError("closed sessions cannot be marked unresolved")
+        return self._manager.close_session(
+            session_id, status="unresolved", owner_id=owner_id
+        )
 
     def respond(
         self,
@@ -303,6 +381,7 @@ class TroubleshootingService:
         overall_start = time.monotonic()
         self._check_expiry(session_id)
         session = self._manager.get_session(session_id, owner_id=owner_id)
+        self._ensure_live_session(session)
         if session.current_step:
             self._manager.complete_step(session_id, owner_id=owner_id)
         self._manager.add_observation(session_id, Observation(content=response, source="user"), owner_id=owner_id)

@@ -14,57 +14,119 @@ const TechFixApp = (function () {
   }
 
   /**
-   * Simple light Markdown parser for AI responses:
-   * Handles **bold**, *italics*, `code`, ```blocks```, and lists
+   * Render the Markdown used in TechFix responses without interpreting HTML.
    */
   function formatMarkdown(text) {
     if (!text) return '';
-    let escaped = escapeHtml(text);
+    const lines = normalizeMarkdownLines(text);
+    const output = [];
+    let paragraph = [];
+    let listType = null;
+    let listItems = [];
+    let codeLines = null;
+    let codeLanguage = '';
 
-    // Code blocks ```code```
-    escaped = escaped.replace(/```([\s\S]*?)```/g, function (match, p1) {
-      return `<pre><code>${p1.trim()}</code></pre>`;
-    });
-
-    // Inline code `code`
-    escaped = escaped.replace(/`([^`]+)`/g, '<code>$1</code>');
-
-    // Bold **text**
-    escaped = escaped.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-
-    // Italics *text*
-    escaped = escaped.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-
-    // Headings #, ##, ###
-    escaped = escaped.replace(/^###\s*(.*)$/gm, '<h4>$1</h4>');
-    escaped = escaped.replace(/^##\s*(.*)$/gm, '<h3>$1</h3>');
-    escaped = escaped.replace(/^#\s*(.*)$/gm, '<h2>$1</h2>');
-
-    // Bullet points
-    const lines = escaped.split('\n');
-    let inList = false;
-    const processedLines = [];
-
-    for (const line of lines) {
-      if (line.trim().startsWith('- ') || line.trim().startsWith('* ')) {
-        if (!inList) {
-          processedLines.push('<ul>');
-          inList = true;
-        }
-        processedLines.push(`<li>${line.trim().substring(2)}</li>`);
-      } else {
-        if (inList) {
-          processedLines.push('</ul>');
-          inList = false;
-        }
-        processedLines.push(line);
+    function flushParagraph() {
+      if (paragraph.length) {
+        output.push(`<p>${formatInline(paragraph.join(' '))}</p>`);
+        paragraph = [];
       }
     }
-    if (inList) {
-      processedLines.push('</ul>');
+
+    function flushList() {
+      if (listType && listItems.length) {
+        output.push(`<${listType}>${listItems.map(item => `<li>${formatInline(item)}</li>`).join('')}</${listType}>`);
+      }
+      listType = null;
+      listItems = [];
     }
 
-    return processedLines.join('\n').replace(/\n\n+/g, '<br><br>');
+    function flushTextBlocks() {
+      flushParagraph();
+      flushList();
+    }
+
+    for (const line of lines) {
+      const fence = line.match(/^\s*```([A-Za-z0-9_-]*)\s*$/);
+      if (codeLines) {
+        if (fence) {
+          const languageClass = codeLanguage ? ` class="language-${escapeHtml(codeLanguage)}"` : '';
+          output.push(`<pre><code${languageClass}>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
+          codeLines = null;
+          codeLanguage = '';
+        } else {
+          codeLines.push(line);
+        }
+        continue;
+      }
+      if (fence) {
+        flushTextBlocks();
+        codeLines = [];
+        codeLanguage = fence[1];
+        continue;
+      }
+
+      const trimmed = line.trim();
+      if (!trimmed) {
+        flushTextBlocks();
+        continue;
+      }
+      const heading = trimmed.match(/^(#{1,3})\s+(.+)$/);
+      if (heading) {
+        flushTextBlocks();
+        const level = heading[1].length;
+        output.push(`<h${level + 1}>${formatInline(heading[2])}</h${level + 1}>`);
+        continue;
+      }
+      const unordered = trimmed.match(/^[-*+]\s+(.+)$/);
+      const ordered = trimmed.match(/^\d+[.)]\s+(.+)$/);
+      if (unordered || ordered) {
+        flushParagraph();
+        const nextListType = ordered ? 'ol' : 'ul';
+        if (listType && listType !== nextListType) flushList();
+        listType = nextListType;
+        listItems.push((unordered || ordered)[1]);
+        continue;
+      }
+      flushList();
+      paragraph.push(trimmed);
+    }
+
+    if (codeLines) {
+      const languageClass = codeLanguage ? ` class="language-${escapeHtml(codeLanguage)}"` : '';
+      output.push(`<pre><code${languageClass}>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
+    }
+    flushTextBlocks();
+    return output.join('\n');
+  }
+
+  function normalizeMarkdownLines(text) {
+    const physicalLines = String(text).replace(/\r\n?/g, '\n').split('\n');
+    const lines = [];
+    let inCodeFence = false;
+    for (const line of physicalLines) {
+      if (inCodeFence) {
+        lines.push(line);
+      } else {
+        lines.push(...line.replace(/\\r\\n|\\n/g, '\n').split('\n'));
+      }
+      if (/^\s*```/.test(line)) inCodeFence = !inCodeFence;
+    }
+    return lines;
+  }
+
+  function formatInline(text) {
+    const inlineCode = [];
+    const protectedText = text.replace(/`([^`\n]+)`/g, (_, code) => {
+      const index = inlineCode.push(`<code>${escapeHtml(code)}</code>`) - 1;
+      return `\u0000${index}\u0000`;
+    });
+    let formatted = escapeHtml(protectedText)
+      .replace(/\\([\\`*_{}\[\]()#+\-.!>])/g, '$1')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+    formatted = formatted.replace(/\u0000(\d+)\u0000/g, (_, index) => inlineCode[Number(index)]);
+    return formatted;
   }
 
   /**

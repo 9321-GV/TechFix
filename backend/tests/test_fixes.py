@@ -1,4 +1,5 @@
 import inspect
+import logging
 
 from app.services.fixes import Fix, FixExecutor, FixRegistry
 from app.services.fixes.actions import dns as dns_actions
@@ -76,6 +77,22 @@ def test_execution_failure_is_safe_and_structured() -> None:
 
     assert result.status == "failed"
     assert result.details == {"error_type": "RuntimeError"}
+
+
+def test_execution_failure_logs_traceback_but_keeps_response_safe(caplog) -> None:
+    registry = FixRegistry()
+
+    def failing_action() -> ActionOutcome:
+        raise RuntimeError("private system diagnostic")
+
+    registry.register_fix(make_fix(), failing_action)
+    with caplog.at_level(logging.ERROR, logger="techfix.fixes"):
+        result = FixExecutor(registry, platform_detector=lambda: True).execute("safe_test")
+
+    assert "Traceback (most recent call last)" in caplog.text
+    assert "private system diagnostic" in caplog.text
+    assert result.details == {"error_type": "RuntimeError"}
+    assert "private system diagnostic" not in result.model_dump_json()
 
 
 def test_windows_fix_is_not_supported_off_windows() -> None:

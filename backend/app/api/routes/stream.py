@@ -277,7 +277,14 @@ async def screen_stream(
         await websocket.close(code=_WS_POLICY_VIOLATION, reason="Session not found.")
         return
 
-    if session.status in {"resolved", "failed", "cancelled"}:
+    if session.demo_mode:
+        await websocket.send_text(
+            _error_message("conflict", "Screen sharing is disabled for demo sessions.")
+        )
+        await websocket.close(code=_WS_POLICY_VIOLATION, reason="Demo session.")
+        return
+
+    if session.status in {"resolved", "failed", "unresolved", "cancelled"}:
         await websocket.send_text(
             _error_message("conflict", "Session is already closed and cannot accept frames.")
         )
@@ -305,7 +312,7 @@ async def screen_stream(
                 await websocket.close(code=_WS_POLICY_VIOLATION)
                 break
 
-            if session.status in {"resolved", "failed", "cancelled"}:
+            if session.status in {"resolved", "failed", "unresolved", "cancelled"}:
                 await websocket.send_text(
                     _error_message("conflict", "Session has been closed.")
                 )

@@ -93,7 +93,6 @@ class OllamaProvider:
         instructions: str | None = None,
     ) -> str:
         """Generate text through Ollama without exposing SDK details upstream."""
-        settings = get_settings()
         prompt = []
         if instructions:
             prompt.append({"role": "system", "content": instructions})
@@ -117,49 +116,111 @@ class OllamaProvider:
         options = self._llm_options()
         num_predict = options["num_predict"]
 
+        response_text, done_reason = self._request_text_completion(
+            prompt, options, message, full_prompt, num_predict
+        )
+        if done_reason == "length" and response_text.strip():
+            continuation_prompt = [
+                *prompt,
+                {"role": "assistant", "content": response_text},
+                {
+                    "role": "user",
+                    "content": (
+                        "Continue from the exact end of your previous message. Do not repeat "
+                        "or summarize any part already written. Finish the current thought, "
+                        "then give the requested next action."
+                    ),
+                },
+            ]
+            try:
+                continuation_text, continuation_reason = self._request_text_completion(
+                    continuation_prompt,
+                    options,
+                    message,
+                    full_prompt,
+                    num_predict,
+                )
+            except LLMProviderError:
+                return _add_incomplete_response_notice(
+                    response_text,
+                    "**Response interrupted.** I couldn’t finish this answer. Tell me the "
+                    "last complete step you reached, and I’ll continue from there.",
+                )
+            response_text = _join_continuation(response_text, continuation_text)
+            if continuation_reason == "length":
+                response_text = _add_incomplete_response_notice(
+                    response_text,
+                    "**Response limit reached.** This answer may be incomplete. Tell me the "
+                    "last complete step you reached, and I’ll continue from there.",
+                )
+        return response_text
+
+    def _request_text_completion(
+        self,
+        messages: list[dict[str, str]],
+        options: dict[str, Any],
+        user_message: str,
+        full_prompt: str,
+        num_predict: int,
+    ) -> tuple[str, str | None]:
         started_at = time.monotonic()
         try:
             result = self._client.post(
                 f"{self._base_url}/api/chat",
                 json={
                     "model": self._model,
-                    "messages": prompt,
+                    "messages": messages,
                     "stream": False,
                     "options": options,
                 },
             )
         except httpx.ConnectError as error:
-            _log_llm(started_at, message, full_prompt, num_predict, 0, "failed")
+            _log_llm(started_at, user_message, full_prompt, num_predict, 0, "failed")
             raise LLMProviderError("Ollama service is not available.") from error
         except httpx.TimeoutException as error:
-            _log_llm(started_at, message, full_prompt, num_predict, 0, "timeout")
+            _log_llm(started_at, user_message, full_prompt, num_predict, 0, "timeout")
             raise LLMProviderError("Ollama request timed out.") from error
         except Exception as error:
-            _log_llm(started_at, message, full_prompt, num_predict, 0, "failed")
+            _log_llm(started_at, user_message, full_prompt, num_predict, 0, "failed")
             raise LLMProviderError(f"Ollama chat request failed: {error}") from error
 
         elapsed_ms = (time.monotonic() - started_at) * 1000
-
         if result.status_code == 404:
-            _log_llm(started_at, message, full_prompt, num_predict, elapsed_ms, "model_not_found")
+            _log_llm(started_at, user_message, full_prompt, num_predict, elapsed_ms, "model_not_found")
             raise LLMProviderError("Ollama model not found. Ensure the model is pulled.")
         if result.status_code != 200:
-            _log_llm(started_at, message, full_prompt, num_predict, elapsed_ms, f"http_{result.status_code}")
+            _log_llm(started_at, user_message, full_prompt, num_predict, elapsed_ms, f"http_{result.status_code}")
             raise LLMProviderError(f"Ollama returned HTTP {result.status_code}.")
 
         try:
             response_data = result.json()
         except Exception as error:
-            _log_llm(started_at, message, full_prompt, num_predict, elapsed_ms, "invalid_json")
+            _log_llm(started_at, user_message, full_prompt, num_predict, elapsed_ms, "invalid_json")
             raise LLMProviderError("Ollama returned invalid JSON response.") from error
 
-        if "message" not in response_data or "content" not in response_data["message"]:
-            _log_llm(started_at, message, full_prompt, num_predict, elapsed_ms, "no_output")
+        if not isinstance(response_data, dict):
+            _log_llm(started_at, user_message, full_prompt, num_predict, elapsed_ms, "invalid_json")
+            raise LLMProviderError("Ollama returned an invalid chat response.")
+        response_message = response_data.get("message")
+        if not isinstance(response_message, dict) or not isinstance(
+            response_message.get("content"), str
+        ):
+            _log_llm(started_at, user_message, full_prompt, num_predict, elapsed_ms, "no_output")
             raise LLMProviderError("Ollama returned no text output.")
 
-        response_text = response_data["message"]["content"]
-        _log_llm(started_at, message, full_prompt, num_predict, elapsed_ms, "success", response_text)
-        return response_text
+        response_text = response_message["content"]
+        done_reason = response_data.get("done_reason")
+        status = "length_limit" if done_reason == "length" else "success"
+        _log_llm(
+            started_at,
+            user_message,
+            full_prompt,
+            num_predict,
+            elapsed_ms,
+            status,
+            response_text,
+        )
+        return response_text, done_reason if isinstance(done_reason, str) else None
 
     def generate_structured_response(
         self,
@@ -175,6 +236,7 @@ class OllamaProvider:
 
         full_prompt = "\n".join(c["content"] for c in prompt)
         options = self._llm_options()
+        options["num_predict"] = settings.llm_num_predict_structured
         num_predict = options["num_predict"]
 
         started_at = time.monotonic()
@@ -218,11 +280,21 @@ class OllamaProvider:
             _log_llm(started_at, message, full_prompt, num_predict, elapsed_ms, "invalid_json")
             raise LLMProviderError("Ollama returned invalid structured JSON response.") from error
 
-        if "message" not in response_data or "content" not in response_data["message"]:
+        if not isinstance(response_data, dict):
+            _log_llm(started_at, message, full_prompt, num_predict, elapsed_ms, "invalid_json")
+            raise LLMProviderError("Ollama returned an invalid structured response.")
+        response_message = response_data.get("message")
+        if not isinstance(response_message, dict) or not isinstance(
+            response_message.get("content"), str
+        ):
             _log_llm(started_at, message, full_prompt, num_predict, elapsed_ms, "no_output")
             raise LLMProviderError("Ollama returned no structured output.")
 
-        response_text = response_data["message"]["content"]
+        response_text = response_message["content"]
+        done_reason = response_data.get("done_reason")
+        if done_reason == "length":
+            _log_llm(started_at, message, full_prompt, num_predict, elapsed_ms, "length_limit", response_text)
+            raise LLMProviderError("Ollama truncated a structured response at the output limit.")
         _log_llm(started_at, message, full_prompt, num_predict, elapsed_ms, "success", response_text)
         return response_text
 
@@ -306,6 +378,31 @@ class OllamaProvider:
         response_text = response_data["message"]["content"]
         _log_llm(started_at, "[image]", full_prompt, num_predict, elapsed_ms, "success", response_text)
         return response_text
+
+
+def _join_continuation(response: str, continuation: str) -> str:
+    """Append continuation text while removing a repeated boundary overlap."""
+    max_overlap = min(len(response), len(continuation), 2048)
+    for overlap_size in range(max_overlap, 7, -1):
+        repeated_phrase = response[-overlap_size:]
+        search_end = min(len(continuation), 96 + overlap_size)
+        repeated_at = continuation.find(repeated_phrase, 0, search_end)
+        if repeated_at >= 0:
+            continuation = continuation[repeated_at + overlap_size:]
+            break
+    if not continuation:
+        return response
+    if response and not response[-1].isspace() and not continuation[0].isspace():
+        return f"{response} {continuation}"
+    return response + continuation
+
+
+def _add_incomplete_response_notice(response: str, notice: str) -> str:
+    """Keep cut-off prose visible while clearly marking it incomplete."""
+    completed = response.rstrip()
+    if sum(line.lstrip().startswith("```") for line in completed.splitlines()) % 2:
+        completed += "\n```"
+    return f"{completed}\n\n{notice}"
 
 
 def _log_llm(

@@ -11,6 +11,7 @@ from app.api.routes.chat import router as chat_router
 from app.api.routes.troubleshoot import router as troubleshoot_router
 from app.api.routes.media import router as media_router
 from app.api.routes.stream import router as stream_router
+from app.api.routes.repair_shops import router as repair_shops_router
 from app.config import settings
 from app.errors import register_error_handlers
 from app.middleware.logging import RequestLoggingMiddleware
@@ -69,3 +70,4 @@ app.include_router(chat_router, prefix="/api")
 app.include_router(troubleshoot_router, prefix="/api")
 app.include_router(media_router, prefix="/api")
 app.include_router(stream_router, prefix="/api")
+app.include_router(repair_shops_router, prefix="/api")

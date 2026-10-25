@@ -7,6 +7,8 @@ const TechFixScan = (function () {
   let activeDeviceProfile = null;
   let currentProposedFix = null;
   let currentStep = null;
+  let requestGeneration = 0;
+  let pendingFixApprovals = 0;
 
   /**
    * Set or get active session ID
@@ -22,6 +24,74 @@ const TechFixScan = (function () {
 
   function getSessionId() {
     return activeSessionId;
+  }
+
+  function resetSessionState() {
+    requestGeneration += 1;
+    activeSessionId = null;
+    activeDeviceProfile = null;
+    currentProposedFix = null;
+    currentStep = null;
+
+    setSessionId(null);
+    const sessionStatus = document.getElementById('sidebar-session-status');
+    if (sessionStatus) {
+      sessionStatus.textContent = 'Ready';
+      sessionStatus.className = 'badge badge-info';
+    }
+
+    const deviceBadge = document.getElementById('sidebar-device-badge');
+    if (deviceBadge) {
+      deviceBadge.textContent = 'Not Scanned';
+      deviceBadge.className = 'badge badge-neutral';
+    }
+
+    for (const id of ['spec-model', 'spec-os', 'spec-cpu', 'spec-ram', 'spec-arch']) {
+      const element = document.getElementById(id);
+      if (element) {
+        element.textContent = '—';
+        element.removeAttribute('title');
+      }
+    }
+
+    for (const id of ['spec-gpu-row', 'spec-storage-row']) {
+      const element = document.getElementById(id);
+      if (element) element.style.display = 'none';
+    }
+    for (const id of ['spec-gpu', 'spec-storage']) {
+      const element = document.getElementById(id);
+      if (element) {
+        element.textContent = '—';
+        element.removeAttribute('title');
+      }
+    }
+  }
+
+  function captureLiveOperation(sessionId = activeSessionId) {
+    return {
+      modeGeneration: window.TechFixChat?.getLiveRequestGeneration?.(),
+      requestGeneration,
+      sessionId,
+    };
+  }
+
+  function isLiveOperationCurrent(operation, sessionId = operation.sessionId) {
+    if (requestGeneration !== operation.requestGeneration || activeSessionId !== sessionId) {
+      return false;
+    }
+    const chat = window.TechFixChat;
+    return !chat?.isLiveRequestCurrent ||
+      chat.isLiveRequestCurrent(operation.modeGeneration);
+  }
+
+  function blockDemoLiveAction() {
+    if (!window.TechFixChat?.isDemoMode()) return false;
+    TechFixApp.showToast(
+      'Live diagnostics and fixes are disabled in Demo Mode.',
+      'warning',
+      'Simulated Session Only'
+    );
+    return true;
   }
 
   /**
@@ -296,6 +366,8 @@ const TechFixScan = (function () {
    * @param {string} problemDescription
    */
   async function performDeviceScan(problemDescription) {
+    if (blockDemoLiveAction()) return;
+    const operation = captureLiveOperation();
     const chatContainer = document.getElementById('messages-inner');
     if (!chatContainer) return;
 
@@ -327,13 +399,24 @@ const TechFixScan = (function () {
     try {
       // Step 1: Start troubleshooting session if not already active
       let sessionData = null;
-      if (!activeSessionId) {
+      let sessionId = operation.sessionId;
+      if (!sessionId) {
         sessionData = await TechFixAPI.startTroubleshootSession(problemDescription || 'Windows troubleshooting session');
-        setSessionId(sessionData.session_id);
+        if (!isLiveOperationCurrent(operation, null)) {
+          progressEl.remove();
+          await window.TechFixChat?.cancelStaleLiveSession?.(sessionData.session_id);
+          return;
+        }
+        sessionId = sessionData.session_id;
+        setSessionId(sessionId);
       }
 
       // Step 2: Collect real device profile from backend
-      const deviceData = await TechFixAPI.collectDeviceProfile(activeSessionId);
+      const deviceData = await TechFixAPI.collectDeviceProfile(sessionId);
+      if (!isLiveOperationCurrent(operation, sessionId)) {
+        progressEl.remove();
+        return;
+      }
       const profile = deviceData.device_profile || {
         operating_system: 'Windows 11',
         os_version: '23H2',
@@ -350,6 +433,10 @@ const TechFixScan = (function () {
       TechFixApp.showToast('Device & component analysis complete.', 'success', 'Scan Complete');
 
     } catch (err) {
+      if (!isLiveOperationCurrent(operation, activeSessionId)) {
+        progressEl.remove();
+        return;
+      }
       console.error('Scan error:', err);
       progressEl.innerHTML = `
         <div class="message-avatar avatar-ai">
@@ -403,6 +490,9 @@ const TechFixScan = (function () {
 
     const step = deviceData?.step || sessionData?.step || null;
     const proposedFix = deviceData?.proposed_fix || sessionData?.proposed_fix || null;
+    const decisionStatus = deviceData?.decision_status || sessionData?.status;
+    const proposedDiagnosticId =
+      deviceData?.proposed_diagnostic_id || sessionData?.proposed_diagnostic_id || null;
     const diagnosis = sessionData?.diagnosis || null;
     const componentChecks = deviceData?.component_checks || [];
     const summary = deviceData?.summary || null;
@@ -477,24 +567,11 @@ const TechFixScan = (function () {
       `;
     }
 
-    let stepHtml = '';
-    if (step) {
-      stepHtml = `
-        <div class="step-box" style="margin-top: 14px;">
-          <div class="step-box-header">
-            <span class="step-box-title">Recommended Diagnostic Step: ${TechFixApp.escapeHtml(step.title || step.step_id)}</span>
-            <span class="badge badge-${step.risk_level === 'high' ? 'danger' : 'info'}">${TechFixApp.escapeHtml(step.risk_level || 'Safe')}</span>
-          </div>
-          <p class="step-box-instruction">${TechFixApp.escapeHtml(step.instruction || step.description || '')}</p>
-          <div style="display: flex; gap: 8px; margin-top: 6px;">
-            <button class="btn btn-accent btn-sm" onclick="TechFixScan.executeDiagnostic('${TechFixApp.escapeHtml(step.step_id)}')">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-              Run Diagnostic
-            </button>
-          </div>
-        </div>
-      `;
-    }
+    const stepHtml = renderNextAction({
+      status: decisionStatus,
+      step,
+      proposed_diagnostic_id: proposedDiagnosticId,
+    });
 
     let fixHtml = '';
     const hasIssue = componentChecks.some(c => c.status === 'issue');
@@ -516,6 +593,13 @@ const TechFixScan = (function () {
         </div>
       `;
     }
+
+    const unresolvedButton = activeSessionId ? `
+      <button class="btn btn-secondary btn-sm" type="button"
+        onclick="TechFixRepairs.markUnresolved('${TechFixApp.escapeHtml(activeSessionId)}', this)">
+        Still unresolved? Find professional help
+      </button>
+    ` : '';
 
     containerEl.innerHTML = `
       <div class="message-avatar avatar-ai">
@@ -617,10 +701,93 @@ const TechFixScan = (function () {
 
           ${stepHtml}
           ${fixHtml}
+          ${!step && !proposedFix && !proposedDiagnosticId ? `<div style="margin-top: 14px;">${unresolvedButton}</div>` : ''}
         </div>
       </div>
     `;
 
+  }
+
+  function renderNextAction(decision) {
+    if (decision.proposed_fix) {
+      currentProposedFix = decision.proposed_fix;
+      return renderProposedFixHtml(decision.proposed_fix);
+    }
+    if (decision.proposed_diagnostic_id) {
+      const diagnosticId = TechFixApp.escapeHtml(decision.proposed_diagnostic_id);
+      return `
+        <div class="step-box" style="margin-top: 14px;">
+          <p class="step-box-instruction">TechFix has selected a safe diagnostic based on the information so far.</p>
+          <button class="btn btn-accent btn-sm" type="button" onclick="TechFixScan.executeDiagnostic('${diagnosticId}')">
+            Run Diagnostic
+          </button>
+        </div>
+      `;
+    }
+    if (decision.step) {
+      const step = decision.step;
+      return `
+        <div class="step-box" style="margin-top: 14px;">
+          <div class="step-box-header">
+            <span class="step-box-title">Next check: ${TechFixApp.escapeHtml(step.title || step.step_id)}</span>
+            <span class="badge badge-${step.risk_level === 'high' ? 'danger' : 'info'}">${TechFixApp.escapeHtml(step.risk_level || 'Safe')}</span>
+          </div>
+          <div class="step-box-instruction">${TechFixApp.formatMarkdown(step.instruction || step.description || '')}</div>
+          <label for="troubleshoot-response-${TechFixApp.escapeHtml(activeSessionId)}">
+            Tell TechFix what happened
+            <textarea id="troubleshoot-response-${TechFixApp.escapeHtml(activeSessionId)}" rows="2" maxlength="2000" placeholder="${TechFixApp.escapeHtml(step.expected_response || 'Describe what you saw after these steps.')}"></textarea>
+          </label>
+          <button class="btn btn-accent btn-sm" type="button" onclick="TechFixScan.submitStepResponse()">
+            Send result
+          </button>
+        </div>
+      `;
+    }
+    return '';
+  }
+
+  async function submitStepResponse() {
+    if (blockDemoLiveAction()) return;
+    if (!activeSessionId) {
+      TechFixApp.showToast('No active troubleshooting session found.', 'warning');
+      return;
+    }
+    const responseInput = document.getElementById(`troubleshoot-response-${activeSessionId}`);
+    const responseText = responseInput?.value.trim();
+    if (!responseText) {
+      TechFixApp.showToast('Describe what happened before continuing.', 'warning');
+      responseInput?.focus();
+      return;
+    }
+    const sessionId = activeSessionId;
+    const operation = captureLiveOperation(sessionId);
+    try {
+      const decision = await TechFixAPI.respondStep(sessionId, responseText);
+      if (!isLiveOperationCurrent(operation, sessionId)) return;
+      const chatContainer = document.getElementById('messages-inner');
+      const row = document.createElement('div');
+      row.className = 'message-row assistant';
+      row.innerHTML = `
+        <div class="message-avatar avatar-ai">✓</div>
+        <div class="message-bubble" style="width: 100%;">
+          <p><strong>Your result:</strong> ${TechFixApp.escapeHtml(responseText)}</p>
+          ${decision.diagnosis ? `<p><strong>Current assessment:</strong> ${TechFixApp.escapeHtml(decision.diagnosis)}</p>` : ''}
+          ${renderNextAction(decision)}
+          ${!decision.step && !decision.proposed_fix && !decision.proposed_diagnostic_id ? `
+            <button class="btn btn-secondary btn-sm" style="margin-top: 12px;" type="button"
+              onclick="TechFixRepairs.markUnresolved('${TechFixApp.escapeHtml(sessionId)}', this)">
+              Still unresolved? Find professional help
+            </button>
+          ` : ''}
+        </div>
+      `;
+      chatContainer.appendChild(row);
+      chatContainer.parentElement.scrollTop = chatContainer.parentElement.scrollHeight;
+    } catch (error) {
+      if (isLiveOperationCurrent(operation, sessionId)) {
+        TechFixApp.showToast(error.message, 'error', 'Could Not Continue Troubleshooting');
+      }
+    }
   }
 
   /**
@@ -667,15 +834,19 @@ const TechFixScan = (function () {
    * Run a diagnostic step authorized by the agent
    */
   async function executeDiagnostic(diagnosticId) {
+    if (blockDemoLiveAction()) return;
     if (!activeSessionId) {
       TechFixApp.showToast('No active troubleshooting session found.', 'warning');
       return;
     }
 
+    const sessionId = activeSessionId;
+    const operation = captureLiveOperation(sessionId);
     TechFixApp.showToast(`Executing diagnostic: ${diagnosticId}...`, 'info');
 
     try {
-      const result = await TechFixAPI.runDiagnostic(activeSessionId, diagnosticId);
+      const result = await TechFixAPI.runDiagnostic(sessionId, diagnosticId);
+      if (!isLiveOperationCurrent(operation, sessionId)) return;
       const chatContainer = document.getElementById('messages-inner');
 
       const diagResultEl = document.createElement('div');
@@ -702,23 +873,27 @@ const TechFixScan = (function () {
 
           ${result.diagnosis ? `
             <div style="margin-top: 12px; font-size: 0.92rem;">
-              <strong>Updated Diagnosis:</strong>
-              <p>${TechFixApp.formatMarkdown(result.diagnosis)}</p>
+              <strong>Updated assessment:</strong>
+              <p>${TechFixApp.escapeHtml(result.diagnosis)}</p>
             </div>
           ` : ''}
-
-          ${result.proposed_fix ? renderProposedFixHtml(result.proposed_fix) : ''}
+          ${renderNextAction(result)}
+          ${!result.step && !result.proposed_fix && !result.proposed_diagnostic_id && sessionId ? `
+            <button class="btn btn-secondary btn-sm" style="margin-top: 12px;" type="button"
+              onclick="TechFixRepairs.markUnresolved('${TechFixApp.escapeHtml(sessionId)}', this)">
+              Still unresolved? Find professional help
+            </button>
+          ` : ''}
         </div>
       `;
 
       chatContainer.appendChild(diagResultEl);
       chatContainer.parentElement.scrollTop = chatContainer.parentElement.scrollHeight;
 
-      if (result.proposed_fix) {
-        currentProposedFix = result.proposed_fix;
-      }
     } catch (err) {
-      TechFixApp.showToast(err.message, 'error', 'Diagnostic Failed');
+      if (isLiveOperationCurrent(operation, sessionId)) {
+        TechFixApp.showToast(err.message, 'error', 'Diagnostic Failed');
+      }
     }
   }
 
@@ -726,6 +901,7 @@ const TechFixScan = (function () {
    * Prompt user confirmation for fix execution
    */
   function promptFixApproval(fixId) {
+    if (blockDemoLiveAction()) return;
     if (!currentProposedFix && fixId) {
       currentProposedFix = { fix_id: fixId, name: 'Requested System Fix', description: 'Apply verified safe system repair.', risk_level: 'low' };
     }
@@ -763,11 +939,17 @@ const TechFixScan = (function () {
    */
   async function confirmAndExecuteFix() {
     TechFixApp.closeModal('modal-fix-approval');
+    if (blockDemoLiveAction()) return;
     if (!activeSessionId || !currentProposedFix) {
       TechFixApp.showToast('No proposed fix active to approve.', 'warning');
       return;
     }
 
+    const sessionId = activeSessionId;
+    const fixId = currentProposedFix.fix_id;
+    const fixName = currentProposedFix.name;
+    const operation = captureLiveOperation(sessionId);
+    pendingFixApprovals += 1;
     TechFixApp.showToast('Executing authorized fix and verifying...', 'info');
 
     const chatContainer = document.getElementById('messages-inner');
@@ -781,7 +963,7 @@ const TechFixScan = (function () {
         <div class="card-top-bar">
           <div class="card-top-title">
             <span class="spinner" style="width: 14px; height: 14px; color: var(--accent-cyan);"></span>
-            <span>Applying Fix: ${TechFixApp.escapeHtml(currentProposedFix.name)}...</span>
+            <span>Applying Fix: ${TechFixApp.escapeHtml(fixName)}...</span>
           </div>
         </div>
       </div>
@@ -790,9 +972,17 @@ const TechFixScan = (function () {
     chatContainer.parentElement.scrollTop = chatContainer.parentElement.scrollHeight;
 
     try {
-      const response = await TechFixAPI.approveFix(activeSessionId, currentProposedFix.fix_id, true);
+      const response = await TechFixAPI.approveFix(
+        sessionId,
+        fixId,
+        true,
+        false
+      );
+      if (!isLiveOperationCurrent(operation, sessionId)) return;
       const isSuccess = response.execution_status === 'success';
       const isVerified = response.verification?.passed === true;
+      const shouldOfferRepair =
+        response.execution_status === 'failed' || response.verification?.passed === false;
 
       fixResultEl.innerHTML = `
         <div class="message-avatar avatar-ai">
@@ -816,12 +1006,13 @@ const TechFixScan = (function () {
             ` : ''}
           </div>
 
-          ${!isSuccess ? `
+          ${shouldOfferRepair ? `
+            <div data-repair-fallback-host>
             <div class="fallback-card">
               <div class="fallback-title">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
                 <span>Automated Fix Ineffective — Safe Fallback</span>
-              </div>
+              </div></div>
               <p style="font-size: 0.88rem; color: var(--text-muted);">
                 The issue appears to involve deep OS components or physical hardware. To prevent risk of data loss, we recommend contacting your laptop OEM support (e.g. Dell, Lenovo, HP, Asus) or visiting an authorized Windows service technician.
               </p>
@@ -831,8 +1022,12 @@ const TechFixScan = (function () {
       `;
 
       TechFixApp.showToast(isSuccess ? 'Fix executed and verified.' : 'Fix failed.', isSuccess ? 'success' : 'warning');
+      if (shouldOfferRepair) {
+        TechFixRepairs.offer(sessionId, fixResultEl.querySelector('[data-repair-fallback-host]'));
+      }
 
     } catch (err) {
+      if (!isLiveOperationCurrent(operation, sessionId)) return;
       fixResultEl.innerHTML = `
         <div class="message-avatar avatar-ai"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/></svg></div>
         <div class="message-bubble">
@@ -843,6 +1038,9 @@ const TechFixScan = (function () {
         </div>
       `;
       TechFixApp.showToast(err.message, 'error', 'Execution Error');
+    } finally {
+      pendingFixApprovals -= 1;
+      window.TechFixChat?.onLiveFixApprovalSettled?.(sessionId);
     }
   }
 
@@ -873,8 +1071,11 @@ const TechFixScan = (function () {
   return {
     setSessionId,
     getSessionId,
+    resetSessionState,
+    hasPendingFixApproval: () => pendingFixApprovals > 0,
     performDeviceScan,
     executeDiagnostic,
+    submitStepResponse,
     promptFixApproval,
     confirmAndExecuteFix,
     viewManualInstructions,

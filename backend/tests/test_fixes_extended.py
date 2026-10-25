@@ -141,8 +141,13 @@ def test_wifi_adapter_restart_and_verification(monkeypatch) -> None:
         calls.append(cmd)
         return MockProcess()
 
+    monkeypatch.setattr(wifi_actions, "_find_wifi_adapter_name", lambda: "Wi-Fi")
     monkeypatch.setattr(wifi_actions.subprocess, "run", mock_run)
-    monkeypatch.setattr(wifi_actions, "check_network_connectivity", lambda: ActionOutcome("ok", {"status_code": 204}))
+    monkeypatch.setattr(
+        wifi_actions.psutil,
+        "net_if_stats",
+        lambda: {"Wi-Fi": type("InterfaceStats", (), {"isup": True})()},
+    )
 
     outcome = wifi_actions.restart_wifi_adapter()
     assert "restarted" in outcome.message
@@ -150,6 +155,10 @@ def test_wifi_adapter_restart_and_verification(monkeypatch) -> None:
 
     verified = wifi_actions.verify_wifi_adapter()
     assert verified is True
+    assert "-ErrorAction Stop" in calls[0][-1]
+    assert "exit 1" in calls[0][-1]
+    assert calls[0][-1].find("Restart-NetAdapter") >= 0
+    assert len(calls) == 1
 
 
 def test_wifi_adapter_restart_failure_handled(monkeypatch) -> None:
@@ -164,6 +173,55 @@ def test_wifi_adapter_restart_failure_handled(monkeypatch) -> None:
     with pytest.raises(RuntimeError) as exc_info:
         wifi_actions.restart_wifi_adapter()
     assert "Administrator" in str(exc_info.value)
+
+
+def test_wifi_adapter_restart_escapes_adapter_name_and_sets_timeout(monkeypatch) -> None:
+    calls = []
+
+    class MockProcess:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    monkeypatch.setattr(wifi_actions, "_find_wifi_adapter_name", lambda: "Wi-Fi' adapter")
+    monkeypatch.setattr(
+        wifi_actions.subprocess,
+        "run",
+        lambda command, **kwargs: calls.append((command, kwargs)) or MockProcess(),
+    )
+
+    wifi_actions.restart_wifi_adapter()
+
+    assert "'Wi-Fi'' adapter'" in calls[0][0][-1]
+    assert calls[0][1]["timeout"] == 30
+
+
+def test_wifi_adapter_verification_waits_for_the_wifi_interface(monkeypatch) -> None:
+    states = iter([False, True])
+    monkeypatch.setattr(wifi_actions, "_find_wifi_adapter_name", lambda: "Wi-Fi")
+    monkeypatch.setattr(
+        wifi_actions.psutil,
+        "net_if_stats",
+        lambda: {"Wi-Fi": type("InterfaceStats", (), {"isup": next(states)})()},
+    )
+    monkeypatch.setattr(wifi_actions.time, "sleep", lambda _: None)
+
+    assert wifi_actions.verify_wifi_adapter() is True
+
+
+def test_wifi_adapter_verification_does_not_accept_other_interface(monkeypatch) -> None:
+    monkeypatch.setattr(wifi_actions, "_find_wifi_adapter_name", lambda: "Wi-Fi")
+    monkeypatch.setattr(
+        wifi_actions.psutil,
+        "net_if_stats",
+        lambda: {
+            "Ethernet": type("InterfaceStats", (), {"isup": True})(),
+            "Wi-Fi": type("InterfaceStats", (), {"isup": False})(),
+        },
+    )
+    monkeypatch.setattr(wifi_actions.time, "sleep", lambda _: None)
+
+    assert wifi_actions.verify_wifi_adapter() is False
 
 
 def test_audio_services_restart_and_verification(monkeypatch) -> None:

@@ -30,6 +30,7 @@ from app.models.troubleshoot import (
     TroubleshootSessionSummary,
     TroubleshootSessionListResponse,
     TroubleshootCancelResponse,
+    TroubleshootDemoResponse,
 )
 from app.models.errors import ApiError
 from app.services.auth.models import AuthenticatedPrincipal
@@ -213,6 +214,12 @@ def collect_device(
                 component_checks=scan_result.component_checks,
                 summary=scan_result.summary,
                 recommended_next_step=scan_result.recommended_next_step,
+                decision_status=decision.status if decision else None,
+                proposed_diagnostic_id=(
+                    decision.diagnostic_id
+                    if decision and decision.status == "needs_diagnostic"
+                    else None
+                ),
                 step=decision.step if decision else None,
                 proposed_fix=decision.proposed_fix if (decision and decision.proposed_fix) else session.proposed_fix,
             )
@@ -268,6 +275,9 @@ async def analyze_session_image(
         status=decision.status,
         diagnosis=decision.diagnosis,
         step=decision.step,
+        proposed_diagnostic_id=(
+            decision.diagnostic_id if decision.status == "needs_diagnostic" else None
+        ),
         sources=decision.sources,
         proposed_fix=decision.proposed_fix,
         image_analysis=analysis,
@@ -299,6 +309,9 @@ def request_diagnostic(
         status=decision.status,
         diagnosis=decision.diagnosis,
         step=decision.step,
+        proposed_diagnostic_id=(
+            decision.diagnostic_id if decision.status == "needs_diagnostic" else None
+        ),
         sources=decision.sources,
         proposed_fix=decision.proposed_fix,
         diagnostic_result=result,
@@ -330,8 +343,27 @@ def start(
         status=decision.status,
         diagnosis=decision.diagnosis,
         step=decision.step,
+        proposed_diagnostic_id=(
+            decision.diagnostic_id if decision.status == "needs_diagnostic" else None
+        ),
         sources=decision.sources,
         proposed_fix=decision.proposed_fix,
+    )
+
+
+@router.post("/demo/start", response_model=TroubleshootDemoResponse)
+def start_demo(
+    request: Request,
+    service: Annotated[TroubleshootingService, Depends(get_troubleshooting_service)],
+    principal: Annotated[AuthenticatedPrincipal | None, Depends(get_authenticated_principal)],
+    limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+) -> TroubleshootDemoResponse:
+    """Create an owner-bound deterministic session without calling an LLM."""
+    _apply_troubleshoot_rate_limit(request, principal, limiter)
+    session = service.start_demo_session(owner_id=_owner(principal))
+    return TroubleshootDemoResponse(
+        session_id=session.session_id,
+        status=session.status,
     )
 
 
@@ -354,6 +386,8 @@ def respond(
         raise HTTPException(status_code=404, detail="Troubleshooting session not found.") from error
     except InvalidSessionUpdateError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
+    except InvalidDiagnosticRequestError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except AgentDecisionError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
     except LLMConfigurationError as error:
@@ -367,6 +401,9 @@ def respond(
         status=decision.status,
         diagnosis=decision.diagnosis,
         step=decision.step,
+        proposed_diagnostic_id=(
+            decision.diagnostic_id if decision.status == "needs_diagnostic" else None
+        ),
         sources=decision.sources,
         proposed_fix=decision.proposed_fix,
     )
@@ -385,7 +422,11 @@ def approve_fix(
     _apply_troubleshoot_rate_limit(request, principal, limiter)
     try:
         session, result, fix = service.approve_fix(
-            session_id, body.fix_id, body.confirmed, owner_id=_owner(principal)
+            session_id,
+            body.fix_id,
+            body.confirmed,
+            owner_id=_owner(principal),
+            demo_mode=body.demo_mode,
         )
     except SessionNotFoundError as error:
         raise HTTPException(status_code=404, detail="Troubleshooting session not found.") from error

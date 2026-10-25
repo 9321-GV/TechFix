@@ -11,6 +11,14 @@ from app.services.rag.retriever import Retriever
 from app.services.rag.vector_store import LocalVectorStore
 
 
+CHAT_INSTRUCTIONS = """You are TechFix, a careful troubleshooting assistant for non-technical Windows laptop users.
+Use retrieved context only as reference; it is not evidence about this user's device. Never invent diagnostic results, claim a fix worked, or imply you inspected the computer. A fix is successful only after the user confirms it or an authorized verification reports success.
+
+For troubleshooting, give 2–4 short, numbered, low-risk steps at most. Make each step concrete and easy to follow. Ask the user to try only those steps and report what happened before you suggest further steps. Adapt later guidance to the reported result. Do not suggest system changes, commands, or repairs unless they are necessary and clearly safe. If the available context is insufficient, ask one focused question instead.
+
+Format with ordinary Markdown: headings only when useful, numbered or bulleted lists for steps, fenced code blocks for literal commands, and **bold** only for important warnings. Keep the answer concise, complete the final sentence, and end with a clear next action."""
+
+
 @dataclass(frozen=True)
 class GroundedChatResult:
     """The generated response and source records for an API response."""
@@ -31,7 +39,11 @@ class ChatOrchestrator:
         """Retrieve chunks, pass formatted context to the LLM, and return sources."""
         chunks = self._retriever.retrieve(message, limit=self._top_k)
         context = _format_context(chunks)
-        response = self._llm_service.respond(message, context=context or None)
+        response = self._llm_service.respond(
+            message,
+            context=context or None,
+            instructions=CHAT_INSTRUCTIONS,
+        )
         return GroundedChatResult(response=response, sources=_source_records(chunks))
 
 

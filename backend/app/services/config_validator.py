@@ -125,6 +125,10 @@ def validate_settings(settings: object) -> list[str]:
     if isinstance(expiry, int) and expiry < 0:
         errors.append("SESSION_EXPIRY_MINUTES must be ≥ 0.")
 
+    repair_radius = getattr(settings, "repair_shops_default_radius_meters", None)
+    if isinstance(repair_radius, int) and not 100 <= repair_radius <= 20_000:
+        errors.append("REPAIR_SHOPS_DEFAULT_RADIUS_METERS must be between 100 and 20000.")
+
     # ------------------------------------------------------------------
     # Image configuration
     # ------------------------------------------------------------------
